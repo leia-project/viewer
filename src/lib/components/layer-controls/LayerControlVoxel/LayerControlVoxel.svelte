@@ -1,16 +1,35 @@
+<script context="module" lang="ts">
+	// Enabling unblocks every tool, so only undo a block a voxel control set:
+	// otherwise mounting one would lift another tool's block. Shared by all
+	// voxel controls, since any of their lines can hold it.
+	let blocking = false;
+</script>
+
 <script lang="ts">
-	import { RadioButtonGroup, RadioButton, Button, InlineNotification, Toggle } from "carbon-components-svelte";
+	import { RadioButtonGroup, RadioButton, Button, InlineNotification, Slider, Toggle } from "carbon-components-svelte";
+	import { getContext, onDestroy } from "svelte";
+	import { get } from "svelte/store";
 	import { _ } from "svelte-i18n";
 	import RangeSlider from "./RangeSlider.svelte";
 	import type { VoxelLayer } from "$lib/map-cesium/layers/voxel/voxel-layer";
+	import { activeCrossSection } from "$lib/map-cesium/layers/voxel/cross-section/voxel-cross-section";
 
 	export let layer: VoxelLayer;
+
+	const { disableInteractionFromOtherTools, enableInteractionsFromOtherTools } =
+		getContext<any>("mapTools");
+	// Blocks every tool not named this, so feature info stays quiet while the
+	// clicks are drawing the line, as the measure tool does.
+	const INTERACTION_ID = "voxel-cross-section";
 
 	$: selected = layer.selectedProperty;
 	$: properties = layer.resolvedProperties;
 	$: hiddenValues = layer.hiddenValues;
 	$: clipping = layer.clipping;
 	$: shading = layer.shading;
+	$: crossSection = layer.crossSection;
+	$: lineMode = crossSection?.mode;
+	$: curtainThickness = layer.curtainThickness;
 	$: terrainProvider = layer.map.options.selectedTerrainProvider;
 	// Without terrain the globe surface sits on the ellipsoid, ~44 m below NAP,
 	// so the voxels appear to float above it.
@@ -24,6 +43,24 @@
 		$clipping.y[1] < 1 ||
 		$clipping.z[0] > 0 ||
 		$clipping.z[1] < 1;
+
+	$: setBlocking($activeCrossSection !== null);
+
+	function setBlocking(on: boolean) {
+		if (on && !blocking) {
+			disableInteractionFromOtherTools(INTERACTION_ID);
+		} else if (!on && blocking) {
+			enableInteractionsFromOtherTools();
+		}
+		blocking = on;
+	}
+
+	// The line lives on the layer but the block on the controls: closing the
+	// panel mid-draw finishes the line, so both end together.
+	onDestroy(() => {
+		crossSection?.done();
+		setBlocking(get(activeCrossSection) !== null);
+	});
 
 	const asPercent = (v: number) => `${Math.round(v * 100)}%`;
 </script>
@@ -110,6 +147,55 @@
 				{$_("tools.voxel.resetSlicing")}
 			</Button>
 		</div>
+
+		{#if crossSection}
+			<div class="cross-section">
+				<div class="label-01 label">{$_("tools.voxel.crossSection")}</div>
+
+				{#if $lineMode === "empty"}
+					<Button kind="ghost" size="small" on:click={() => crossSection?.draw()}>
+						{$_("tools.voxel.drawLine")}
+					</Button>
+				{:else if $lineMode === "drawing"}
+					<p class="hint">{$_("tools.voxel.drawHint")}</p>
+					<div class="buttons">
+						<Button kind="ghost" size="small" on:click={() => crossSection?.done()}>
+							{$_("tools.voxel.finishLine")}
+						</Button>
+						<Button kind="ghost" size="small" on:click={() => crossSection?.clear()}>
+							{$_("tools.voxel.cancelLine")}
+						</Button>
+					</div>
+				{:else}
+					{#if $lineMode === "editing"}
+						<p class="hint">{$_("tools.voxel.editHint")}</p>
+					{/if}
+					<div class="buttons">
+						{#if $lineMode === "editing"}
+							<Button kind="ghost" size="small" on:click={() => crossSection?.done()}>
+								{$_("tools.voxel.finishEditing")}
+							</Button>
+						{:else}
+							<Button kind="ghost" size="small" on:click={() => crossSection?.edit()}>
+								{$_("tools.voxel.editLine")}
+							</Button>
+						{/if}
+						<Button kind="ghost" size="small" on:click={() => crossSection?.clear()}>
+							{$_("tools.voxel.clearLine")}
+						</Button>
+					</div>
+
+					<Slider
+						labelText={$_("tools.voxel.thickness")}
+						bind:value={$curtainThickness}
+						min={100}
+						max={2000}
+						step={50}
+						fullWidth
+					/>
+				{/if}
+			</div>
+		{/if}
 	</div>
 {/if}
 
@@ -136,6 +222,24 @@
 		display: flex;
 		flex-direction: column;
 		row-gap: var(--cds-spacing-05);
+	}
+
+	.cross-section {
+		padding-top: var(--cds-spacing-05);
+		display: flex;
+		flex-direction: column;
+		row-gap: var(--cds-spacing-03);
+	}
+
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.hint {
+		font-size: 0.75rem;
+		line-height: 1.2;
+		color: var(--tosti-color-text-primary);
 	}
 
 	.legend-entry {

@@ -262,7 +262,17 @@
             "bottomTop": "Bottom–Top",
             "resetSlicing": "Reset slicing",
             "slicePlane": "Drag slice plane",
-            "terrainHint": "Turn on terrain to see the voxels at the correct height relative to the ground"
+            "terrainHint": "Turn on terrain to see the voxels at the correct height relative to the ground",
+            "crossSection": "Cross-section",
+            "drawLine": "Draw cross-section line",
+            "drawHint": "Click to add points, double-click or press Enter to finish. Esc cancels.",
+            "finishLine": "Finish line",
+            "cancelLine": "Cancel",
+            "editLine": "Edit line",
+            "editHint": "Drag a point to move it, drag a midpoint to add one, right-click a point to remove it.",
+            "finishEditing": "Done editing",
+            "clearLine": "Clear cross-section",
+            "thickness": "Thickness (m)"
         },
         "bookmarks": {
             "label": "Bookmarks",

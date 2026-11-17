@@ -17,6 +17,9 @@ import {
 import { DepthScale, NAP_OFFSET_M } from "../../depth-scale";
 import { appliesSubsurfaceExaggeration, subsurfaceExaggerationPivot } from "../../subsurface-exaggeration";
 import { VoxelClipSlider } from "./voxel-clip-slider";
+import { VoxelCrossSection } from "./cross-section/voxel-cross-section";
+import { type CellGrid, curtainShaderParts, leafCellGrid } from "./cross-section/curtain-shader";
+import { buildCategoricalShader, opacityToAlpha, packHiddenMask } from "./voxel-shader";
 
 import LayerControlVoxel from "$lib/components/layer-controls/LayerControlVoxel/LayerControlVoxel.svelte";
 import LayerControlVoxelClip from "$lib/components/layer-controls/LayerControlVoxelClip/LayerControlVoxelClip.svelte";
@@ -38,8 +41,8 @@ export type ClipRange = { x: [number, number]; y: [number, number]; z: [number, 
 
 const DEFAULT_CLIP_RANGE: ClipRange = { x: [0, 1], y: [0, 1], z: [0, 1] };
 
-/** Brightness of a face that is turned fully away from the light */
-const SHADE_AMBIENT = 0.55;
+/** Default cross-section curtain thickness in metres, two GeoTOP cells */
+export const DEFAULT_CURTAIN_THICKNESS = 200;
 
 export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 	public selectedProperty: Writable<string>;
@@ -51,8 +54,14 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 	/** Whether the layer control offers a shading toggle: only when the config sets `shading`. */
 	public readonly shadingToggleable: boolean;
 	public clipSlider: VoxelClipSlider | null = null;
+	/** Ordered ECEF vertices of the cross-section line, or null for the full volume. */
+	public curtain: Writable<Array<Cesium.Cartesian3> | null>;
+	/** Width of the cross-section curtain in metres. Bridged to the u_curtainHalfWidth uniform. */
+	public curtainThickness: Writable<number>;
+	public crossSection: VoxelCrossSection | null = null;
 	private bounds: { min: Cesium.Cartesian3; max: Cesium.Cartesian3 } | null = null;
 	private depthScale: DepthScale | null = null;
+	private cellGrid: CellGrid | null = null;
 	private unsubscribers: Array<Unsubscriber> = [];
 	private pivotZ: number = NAP_OFFSET_M;
 	/** Whether this voxel dataset sits below the surface and so follows the
@@ -77,10 +86,19 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 		this.clipping = writable({ ...DEFAULT_CLIP_RANGE });
 		this.shading = writable(settings.shading ?? false);
 		this.shadingToggleable = settings.shading !== undefined;
+		this.curtain = writable(null);
+		this.curtainThickness = writable(DEFAULT_CURTAIN_THICKNESS);
 		this.createLayer();
 		this.selectedProperty.subscribe(() => this.rebuildShader());
 		this.shading.subscribe((on) => {
 			this.source?.customShader?.setUniform("u_shading", on ? 1.0 : 0.0);
+			this.map.refresh();
+		});
+		// The line has no fixed length, so it is baked into the GLSL: a new line
+		// recompiles once. The thickness is a uniform, so its slider never does.
+		this.curtain.subscribe(() => this.rebuildShader());
+		this.curtainThickness.subscribe((meters) => {
+			this.source?.customShader?.setUniform("u_curtainHalfWidth", meters / 2);
 			this.map.refresh();
 		});
 	}
@@ -223,6 +241,9 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 		this.depthScale?.removeFromScene();
 		this.depthScale = null;
 
+		this.crossSection?.destroy();
+		this.crossSection = null;
+
 		// Drop FXAA suppression so removing this layer restores user setting.
 		this.map.options.setFxaaSuppressed(this.config.id.toString(), false);
 
@@ -243,6 +264,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 
 		this.source.show = value;
 		this.depthScale?.setVisible(value);
+		this.crossSection?.setShown(value);
 		// FXAA tanks performance with voxel layers so disable it while any voxel layer is visible
 		this.map.options.setFxaaSuppressed(this.config.id.toString(), value);
 		this.map.refresh();
@@ -267,6 +289,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			}
 
 			this.resolvedProperties.set(resolveProperties(this.settings.properties, voxelSchema(provider), provider.className));
+			this.cellGrid = leafCellGrid(provider);
 
 			const primitive = new Cesium.VoxelPrimitive({ provider });
 
@@ -278,6 +301,8 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			}
 
 			this.source = primitive;
+			this.crossSection = new VoxelCrossSection(this, this.map);
+			this.crossSection.setShown(get(this.visible));
 
 			const control = new CustomLayerControl();
 			control.component = LayerControlVoxel;
@@ -368,121 +393,15 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			return;
 		}
 
-		this.source.customShader = this.buildCategoricalShader(property); // only categorical shaders are supported for now
+		// only categorical shaders are supported for now
+		this.source.customShader = buildCategoricalShader({
+			property,
+			alpha: opacityToAlpha(get(this.opacity)),
+			hiddenMask: packHiddenMask(get(this.hiddenValues).get(property.name)),
+			shading: get(this.shading),
+			curtainHalfWidth: get(this.curtainThickness) / 2,
+			curtain: curtainShaderParts(get(this.curtain), this.cellGrid)
+		});
 		this.map.refresh();
 	}
-
-	private buildCategoricalShader(property: ResolvedVoxelProperty): Cesium.CustomShader {
-		const noData = property.noData;
-		const noDataGuard =
-			noData !== undefined ? `if (v == ${noData}) { material.alpha = 0.0; return; }` : "";
-
-		const branches = property.categories
-			.map((category) => {
-				const [r, g, b] = category.color;
-
-				return `if (v == ${category.value}) { base = vec3(${(r / 255).toFixed(4)}, ${(g / 255).toFixed(4)}, ${(b / 255).toFixed(4)}); }`;
-			})
-			.join(" else\n\t\t\t\t\t");
-
-		// Cesium normalises UINT8 metadata to [0,1] in the shader; multiply back to recover the integer.
-		const shader = new Cesium.CustomShader({
-			uniforms: {
-				u_alpha: {
-					type: Cesium.UniformType.FLOAT,
-					value: opacityToAlpha(get(this.opacity))
-				},
-				// u_hiddenMask is a bitmask: bit N set => category value N is hidden. Toggling a
-				// legend entry just flips a bit and calls setUniform, avoids GLSL recompile which is much expensive.
-				u_hiddenMask: {
-					type: Cesium.UniformType.INT,
-					value: packHiddenMask(get(this.hiddenValues).get(property.name))
-				},
-				// 1.0 = per-face shading on, 0.0 = flat legend colours
-				u_shading: {
-					type: Cesium.UniformType.FLOAT,
-					value: get(this.shading) ? 1.0 : 0.0
-				}
-			},
-			// 255.0 is the max UINT8 value, +0.5 for rounding to nearest int when flooring in GLSL
-			fragmentShaderText: `
-				void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-					int v = int(float(fsInput.metadata.${property.name}) * 255.0 + 0.5);
-					material.alpha = u_alpha;
-					${noDataGuard}
-					// (1 << v) is the mask with only bit v on;
-					// & tests whether that bit is set ie category v is hidden.
-					if (v < 31 && (u_hiddenMask & (1 << v)) != 0) {
-						material.alpha = 0.0; return;
-					}
-					vec3 base = vec3(0.5, 0.5, 0.5); // grey default for unknown values
-					${branches}
-
-					// Per-face shading. Cesium applies no lighting to voxels, so every face
-					// has the same colour and the relief/depth of the volume is invisible.
-					// Cesiums normalEC gives which side of the cell the view ray came in through
-					// The light sits just above and to the left of the camera and moves along.
-					vec3 lightDirEC = normalize(vec3(-0.3, 0.6, 1.0));
-					float lambert = max(dot(fsInput.attributes.normalEC, lightDirEC), 0.0);
-					float lit = ${SHADE_AMBIENT.toFixed(2)} + ${(1 - SHADE_AMBIENT).toFixed(2)} * lambert;
-					material.diffuse = base * mix(1.0, lit, u_shading);
-				}
-			`
-		});
-
-		return shader;
-	}
-}
-
-/** Packs a set of hidden category values into a 32-bit bitmask for the shader.
-Each category value owns one bit; bit N set => category N is hidden.
-
-hide categories {2, 5}:
-
-```
-  bit:  31 ...  5  4  3  2  1  0
-      +----+   +--+--+--+--+--+--+
-mask  |  0 |...| 1| 0| 0| 1| 0| 0|   = 36
-      +----+   +--+--+--+--+--+--+
-                 ↑        ↑
-              hidden    hidden
-```
-
-set a bit (JS):    mask |= 1 << value
-test a bit (GLSL): (u_hiddenMask & (1 << v)) != 0
-
-We use a shader uniform instead of recompiling the shader string for perf reasons.
-Baking hidden values into the shader source would force a full recompile on every click, which lags.
-The bitpacked mask is one INT the GPU reads every frame, so a legend toggle is just a setUniform() call.
-
-toggle -> flip bit in Set -> hiddenMask() -> setUniform("u_hiddenMask")
-
-Values >= 31 can't be represented, fine for our GeoTOP Zeeland dataset
-*/
-function packHiddenMask(values: Set<number> | undefined): number {
-	let mask = 0;
-
-	if (values) {
-		for (const value of values) {
-			if (value >= 0 && value < 31) {
-				// (1 << value) is the mask with only bit `value` on;
-				// |= turns that bit on in mask
-				mask |= 1 << value;
-			}
-		}
-	}
-
-	return mask;
-}
-
-function opacityToAlpha(opacity: number): number {
-	if (opacity > 100) {
-		return 1.0;
-	}
-
-	if (opacity < 0) {
-		return 0.0;
-	}
-
-	return opacity / 100;
 }
