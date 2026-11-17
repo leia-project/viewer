@@ -633,6 +633,7 @@ Voxel data is often below ground (e.g. GeoTOP), but doesn't have to be: a voxel 
 |exaggerationPivot|Ellipsoidal height in meters the subsurface exaggeration stretches away from, see [Subsurface layers](#subsurface-layers)|44 (roughly NAP 0 m)|number|
 |screenSpaceError|Pixels of error before a tile is refined into its children. Higher draws coarser levels and renders faster. No effect on a tileset with a single tile|4 (Cesium default)|number|
 |shading|Per-face shading so the relief of the voxel surface is visible. Setting it (`true` or `false`) shows a shading toggle in the layer control, with this value as its initial state. Omit it to hide the toggle and render without shading||boolean|
+|crossSection|Shows a cross-section section in the layer control, where the user draws a line on the map to cut the voxels to a vertical curtain of whole cells along it, with an adjustable thickness. Click to add points, double-click or Enter to finish; a line holds at most 30 points|false|boolean|
 
 The layer needs a terrain provider: without terrain the globe surface sits on the ellipsoid, roughly 44 m below NAP, so the voxels appear to float above it.
 

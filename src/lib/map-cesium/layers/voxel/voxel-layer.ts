@@ -35,6 +35,8 @@ export type VoxelLayerSettings = {
 	/** Pixels of error before a tile is refined into its children; higher
 	 * draws coarser levels. No effect on a single-tile dataset. */
 	screenSpaceError?: number;
+	/** Lets the user draw a line to cut the voxels to a vertical cross-section along it. */
+	crossSection?: boolean;
 };
 
 export type ClipRange = { x: [number, number]; y: [number, number]; z: [number, number] };
@@ -301,8 +303,12 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			}
 
 			this.source = primitive;
-			this.crossSection = new VoxelCrossSection(this, this.map);
-			this.crossSection.setShown(get(this.visible));
+
+			// Opt-in, so existing configs keep their UI
+			if (this.settings.crossSection) {
+				this.crossSection = new VoxelCrossSection(this, this.map);
+				this.crossSection.setShown(get(this.visible));
+			}
 
 			const control = new CustomLayerControl();
 			control.component = LayerControlVoxel;
