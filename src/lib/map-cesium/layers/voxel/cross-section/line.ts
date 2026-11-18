@@ -50,7 +50,7 @@ export type LineEvent =
 
 export const EMPTY: LineState = { mode: "empty" };
 
-/** Halfway along a segment; close enough to the geodesic for a handle. */
+/** Halfway along a segment, which is straight in longitude/latitude. */
 export const midpoint = (a: Vertex, b: Vertex): Vertex => ({
 	lon: (a.lon + b.lon) / 2,
 	lat: (a.lat + b.lat) / 2,

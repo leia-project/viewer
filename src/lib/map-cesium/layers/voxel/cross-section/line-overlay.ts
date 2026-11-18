@@ -2,6 +2,7 @@ import * as Cesium from "cesium";
 import type { Map } from "$lib/map-cesium/map";
 import {
 	type Handle,
+	isDragging,
 	type LineEvent,
 	type LineState,
 	lineVertices,
@@ -13,17 +14,18 @@ import {
 	type Vertex
 } from "./line";
 
-const LINE_COLOR = Cesium.Color.CYAN;
+// As the measure tool: a red line with red dots, a yellow line to the pointer.
+const LINE_COLOR = Cesium.Color.RED;
 const DRAFT_COLOR = Cesium.Color.YELLOW;
 
 const ALWAYS_ON_TOP = { depthTest: { enabled: false }, depthRange: { near: 0, far: 0 } };
 const ON_TOP = { disableDepthTestDistance: Number.POSITIVE_INFINITY };
-const DOT = { pixelSize: 8, color: Cesium.Color.WHITE, outlineColor: LINE_COLOR, outlineWidth: 2 };
+const DOT = { pixelSize: 10, color: LINE_COLOR, outlineColor: Cesium.Color.BLACK, outlineWidth: 1 };
 /** A midpoint handle while editing: smaller and see-through, a vertex to be. */
 const MIDPOINT_DOT = {
-	pixelSize: 6,
-	color: Cesium.Color.WHITE.withAlpha(0.7),
-	outlineColor: LINE_COLOR,
+	pixelSize: 7,
+	color: LINE_COLOR.withAlpha(0.5),
+	outlineColor: Cesium.Color.BLACK,
 	outlineWidth: 1
 };
 
@@ -98,13 +100,28 @@ export function installLineInput(
 		dispatch({ type: "rightClick", handle: handleAt(e.position) });
 	}, Cesium.ScreenSpaceEventType.RIGHT_CLICK);
 
-	events.setInputAction((e: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
-		dispatch({ type: "pointerDown", handle: handleAt(e.position) });
-	}, Cesium.ScreenSpaceEventType.LEFT_DOWN);
+	// A press on a handle is kept from Cesium: its camera would record it and,
+	// on a quick release, spin the globe on with the drag's inertia. Capturing
+	// on the parent runs before the canvas's own listeners.
+	const onPointerDown = (e: PointerEvent) => {
+		if (e.button !== 0) {
+			return;
+		}
 
-	events.setInputAction(() => {
-		dispatch({ type: "pointerUp" });
-	}, Cesium.ScreenSpaceEventType.LEFT_UP);
+		const rect = canvas.getBoundingClientRect();
+		const position = new Cesium.Cartesian2(e.clientX - rect.left, e.clientY - rect.top);
+		dispatch({ type: "pointerDown", handle: handleAt(position) });
+
+		if (isDragging(state())) {
+			e.stopPropagation();
+		}
+	};
+	// On the window, so a release off the canvas still drops the handle.
+	const onPointerUp = () => dispatch({ type: "pointerUp" });
+	const pressTarget = canvas.parentElement ?? canvas;
+	pressTarget.addEventListener("pointerdown", onPointerDown, true);
+	window.addEventListener("pointerup", onPointerUp);
+	window.addEventListener("pointercancel", onPointerUp);
 
 	events.setInputAction((e: Cesium.ScreenSpaceEventHandler.MotionEvent) => {
 		if (needsGround(state())) {
@@ -131,11 +148,38 @@ export function installLineInput(
 
 	return () => {
 		events.destroy();
+		pressTarget.removeEventListener("pointerdown", onPointerDown, true);
+		window.removeEventListener("pointerup", onPointerUp);
+		window.removeEventListener("pointercancel", onPointerUp);
 		window.removeEventListener("keydown", onKey);
 	};
 }
 
 const toCartesian = (v: Vertex) => Cesium.Cartesian3.fromDegrees(v.lon, v.lat, v.height);
+
+/** Points per segment, so a segment drawn as short chords follows its path. */
+const SEGMENT_POINTS = 16;
+
+/** The curtain shader measures to segments that are straight in
+ *  longitude/latitude, not geodesics, so the line is drawn along the same path. */
+function straightInLonLat(vertices: ReadonlyArray<Vertex>): Array<Cesium.Cartesian3> {
+	const positions = vertices.slice(1).flatMap((end, i) => {
+		const start = vertices[i];
+
+		return Array.from({ length: SEGMENT_POINTS }, (_, s) => {
+			const t = s / SEGMENT_POINTS;
+
+			return toCartesian({
+				lon: start.lon + t * (end.lon - start.lon),
+				lat: start.lat + t * (end.lat - start.lat),
+				height: start.height + t * (end.height - start.height)
+			});
+		});
+	});
+	const last = vertices.at(-1);
+
+	return last ? [...positions, toCartesian(last)] : positions;
+}
 
 /** One primitive of a polyline that is never hidden by the globe or the voxels. */
 function createLinePrimitive(
@@ -148,7 +192,7 @@ function createLinePrimitive(
 			geometry: new Cesium.PolylineGeometry({
 				positions,
 				width,
-				arcType: Cesium.ArcType.GEODESIC,
+				arcType: Cesium.ArcType.NONE,
 				vertexFormat: Cesium.PolylineColorAppearance.VERTEX_FORMAT
 			}),
 			attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(color) }
@@ -179,6 +223,8 @@ export class LineOverlay {
 	private line: Cesium.Primitive | undefined;
 	private draft: Cesium.Primitive | undefined;
 	private handleScratch = new Cesium.Cartesian2();
+	/** Vertex and midpoint counts the dots were added for. */
+	private dotLayout = "";
 
 	constructor(map: Map) {
 		this.map = map;
@@ -190,14 +236,14 @@ export class LineOverlay {
 	public setVertices(vertices: ReadonlyArray<Vertex>): void {
 		this.vertices = vertices;
 		this.drawDots();
-		this.line = this.replaceLine(this.line, vertices.map(toCartesian), 3, LINE_COLOR);
+		this.line = this.replaceLine(this.line, straightInLonLat(vertices), 3, LINE_COLOR);
 	}
 
 	public setDraft(from: Vertex | undefined, to: Vertex | undefined): void {
 		this.draft = this.replaceLine(
 			this.draft,
-			from && to ? [toCartesian(from), toCartesian(to)] : [],
-			2,
+			from && to ? straightInLonLat([from, to]) : [],
+			1,
 			DRAFT_COLOR
 		);
 	}
@@ -265,19 +311,25 @@ export class LineOverlay {
 			: undefined;
 	}
 
+	/** A drag only moves the dots, so they are moved in place, not added anew. */
 	private drawDots(): void {
-		this.points.removeAll();
+		const midpoints = this.showsMidpoints
+			? this.vertices.slice(1).map((v, i) => midpoint(this.vertices[i], v))
+			: [];
+		const layout = `${this.vertices.length}:${midpoints.length}`;
+		const positions = [...this.vertices, ...midpoints].map(toCartesian);
 
-		for (const v of this.vertices) {
-			this.points.add({ position: toCartesian(v), ...DOT, ...ON_TOP });
-		}
-
-		// draw midpoints when editing
-		if (this.showsMidpoints) {
-			for (let i = 1; i < this.vertices.length; i++) {
-				const position = toCartesian(midpoint(this.vertices[i - 1], this.vertices[i]));
-				this.points.add({ position, ...MIDPOINT_DOT, ...ON_TOP });
-			}
+		if (layout === this.dotLayout) {
+			positions.forEach((position, i) => {
+				this.points.get(i).position = position;
+			});
+		} else {
+			this.dotLayout = layout;
+			this.points.removeAll();
+			positions.forEach((position, i) => {
+				const style = i < this.vertices.length ? DOT : MIDPOINT_DOT;
+				this.points.add({ position, ...style, ...ON_TOP });
+			});
 		}
 
 		this.map.refresh();

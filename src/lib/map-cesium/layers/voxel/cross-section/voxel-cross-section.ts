@@ -1,4 +1,3 @@
-import * as Cesium from "cesium";
 import {
 	derived,
 	get,
@@ -9,7 +8,6 @@ import {
 	type Writable
 } from "svelte/store";
 import type { Map } from "$lib/map-cesium/map";
-import type { VoxelLayer } from "$lib/map-cesium/layers/voxel/voxel-layer";
 import {
 	committedLine,
 	draftSegment,
@@ -47,19 +45,20 @@ const cursorFor = (state: LineState): string => {
 };
 
 /**
- * A vertical cross-section through a {@link VoxelLayer} along a drawn line
+ * A vertical cross-section through a voxel layer along a drawn line
  */
 export class VoxelCrossSection {
 	public line: Writable<LineState> = writable(EMPTY);
 	public mode: Readable<LineState["mode"]> = derived(this.line, (s) => s.mode);
+	/** The line the voxels are cut along; none while it is drawn. Only
+	 *  notifies when it changes, during a drag that is on release. */
+	public committed: Readable<ReadonlyArray<Vertex> | undefined>;
 
-	private layer: VoxelLayer;
 	private map: Map;
 	private overlay: LineOverlay;
 	private unsubscribers: Array<Unsubscriber> = [];
 
-	constructor(layer: VoxelLayer, map: Map) {
-		this.layer = layer;
+	constructor(map: Map) {
 		this.map = map;
 
 		const { scene } = map.viewer;
@@ -81,6 +80,19 @@ export class VoxelCrossSection {
 		let shown: ReadonlyArray<Vertex> | undefined;
 		let committed: ReadonlyArray<Vertex> | undefined;
 
+		this.committed = derived<Readable<LineState>, ReadonlyArray<Vertex> | undefined>(
+			this.line,
+			(state, set) => {
+				const vertices = committedLine(state);
+
+				if (vertices !== committed) {
+					committed = vertices;
+					set(vertices);
+				}
+			},
+			undefined
+		);
+
 		this.unsubscribers.push(
 			removeInput,
 
@@ -91,18 +103,6 @@ export class VoxelCrossSection {
 				if (vertices !== shown) {
 					shown = vertices;
 					this.overlay.setVertices(vertices);
-				}
-			}),
-			// The curtain shader is rebuilt only when the committed line changes;
-			// during a drag that is on release.
-			this.line.subscribe((state) => {
-				const vertices = committedLine(state);
-
-				if (vertices !== committed) {
-					committed = vertices;
-					this.layer.curtain.set(
-						vertices ? vertices.map((v) => Cesium.Cartesian3.fromDegrees(v.lon, v.lat)) : null
-					);
 				}
 			}),
 			this.line.subscribe((state) => {
