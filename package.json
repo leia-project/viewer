@@ -61,6 +61,7 @@
 		"html-to-image": "^1.11.13",
 		"jsonwebtoken": "^9.0.2",
 		"jspdf": "^4.2.1",
+		"ol": "^10.11.0",
 		"quick-lru": "^7.3.0",
 		"sass": "^1.92.1",
 		"tile-kiln": "^0.1.6",
