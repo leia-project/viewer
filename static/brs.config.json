@@ -301,7 +301,7 @@
             "enabled": true,
             "settings": {
                 "regionsUrl": "regions_wgs84.geojson",
-                "scenariosBaseUrl": "http://localhost:8000/"
+                "scenariosBaseUrl": "https://virtueel.zeeland.nl/tiles_other/brs/"
             }
         },
         {

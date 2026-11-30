@@ -672,6 +672,7 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 			this.loaded.set(true);
 			this.addToMap();
 		} catch(e) {
+			console.error(`Could not load rainfall scenario '${scenario}' for region '${region.properties.naam}'`, e);
 			this.error.set(true);
 		} 
 		this.map.refresh();

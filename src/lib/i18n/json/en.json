@@ -457,6 +457,7 @@
             "searchRegion": "Search region",
             "noResults": "No results",
             "scenario": "Scenario",
+            "scenarioItem": "{amount}mm in 48 hours",
             "hourSinceRainfall": "hours since rainfall"
         },
         "isochrones": {

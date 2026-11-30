@@ -2,18 +2,13 @@ import type { Map } from "$lib/map-cesium/map";
 import { LayerConfig } from "$lib/map-core/layer-config";
 import type { GeoJsonLayer } from "$lib/map-cesium/layers/geojson-layer";
 import type { FloodLayer } from "$lib/map-cesium/layers/flood-layer";
-import type { OgcFeaturesLayer } from "$lib/map-cesium/layers/ogc-features-layer";
 import { get, writable, type Writable } from "svelte/store";
 import { LayerConfigGroup } from "$lib/map-core/layer-config-group";
-import type { OgcStyleCondition } from "$lib/map-cesium/providers/ogc-features-provider";
  
  
 export interface RainfallToolSettings {
     scenariosBaseUrl: string;
-    regionsUrl?: string;
-    roadsUrl: string;
-    floodedRoadsUrl: string;
-    floodedRoadsStyle: Array<OgcStyleCondition>;
+    regionsUrl: string;
 };
  
 export interface Region {
@@ -127,40 +122,6 @@ export class RainfallLayerController {
         const floodLayer = get(this.map.layers).find((l) => l.id === layerConfig.id) as FloodLayer;
         floodLayer.time = this.time;
         return floodLayer;
-    }
- 
-    private addFloodedRoadsLayer(baseUrl: string, style: Array<OgcStyleCondition>): OgcFeaturesLayer {
-        const layerConfig = new LayerConfig({
-            id: "flooded_roads",
-            title: "Wegen",
-            type: "ogc-features",
-            groupId: this.layerConfigGroup.id,
-            settings: {
-                url: baseUrl,
-                options: {
-                    collectionId: "nwb_floods",
-                    heightStartLoading: 50000,
-                    maxFeatures: 10000,
-                    tileWidth: 40640,
-                    style: style
-                },
-                parameters: {
-                    scenario: get(this.selectedScenario)?.toString(),
-                    timestep: (Math.round(get(this.time)) * 6).toString().padStart(5, "0"),
-                    limit: "420"
-                },
-                hideInLayerManager: false,
-                dragDropped: false
-            },
-            isBackground: false,
-            defaultOn: false,
-            defaultAddToManager: true,
-            disablePopup: true
-        });
-        this.map.layerLibrary.addLayerConfig(layerConfig);
-        layerConfig.added.set(true);
-        const floodedRoadsLayer = get(this.map.layers).find((l) => l.id === layerConfig.id) as OgcFeaturesLayer;
-        return floodedRoadsLayer;
     }
 }
  

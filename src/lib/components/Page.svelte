@@ -1,32 +1,7 @@
 <script lang="ts">
-	import { app } from "$lib/app/app";
-	import { setContext } from "svelte";
-	import { get, writable } from "svelte/store";
-
-	import { _, dictionary } from "svelte-i18n";
-	import HeaderUtilityGeocoder from "$lib/components/map-cesium/Header/HeaderUtilityGeocoder/HeaderUtilityGeocoder.svelte";
-	import MapToolCesiumMeasure from "$lib/components/map-cesium/MapToolCesiumMeasure/MapToolCesiumMeasure.svelte";
-	import MapToolCesiumControls from "$lib/components/map-cesium/MapToolCesiumControls/MapToolCesiumControls.svelte";
-	import MapToolStories from "$lib/components/map-cesium/MapToolStories/MapToolStories.svelte";
-	import MapToolProjects from "./map-cesium/MapToolProjects/MapToolProjects.svelte";
-	import TostiStyle from "$lib/components/ui/components/TostiStyle/TostiStyle.svelte";
-	import { light } from "$lib/components/ui/style/themes";
-	import Header from "$lib/components/ui/components/Header/Header.svelte";
-	import MapToolMenu from "$lib/components/ui/components/MapToolMenu/MapToolMenu.svelte";
-	import MapToolLayerLibrary from "$lib/components/ui/components/MapTools/MapToolLayerLibrary/MapToolLayerLibrary.svelte";
-	import MapToolLayerManager from "$lib/components/ui/components/MapTools/MapToolLayerManager/MapToolLayerManager.svelte";
-	import MapToolFeatureInfo from "$lib/components/ui/components/MapTools/MapToolFeatureInfo/MapToolFeatureInfo.svelte";
-	import MapToolBookmark from "$lib/components/ui/components/MapTools/MapToolBookmarks/MapToolBookmarks.svelte";
-	import MapControls from "$lib/components/ui/components/MapControls/MapControls.svelte";
-	import MapToolFlooding from "./map-cesium/MapToolFlooding/MapToolFlooding.svelte";
-	import MapToolInfo from "$lib/components/ui/components/MapTools/MapToolInfo/MapToolInfo.svelte";
-	import NotificationView from "$lib/components/ui/components/Notifications/NotificationView.svelte";
-	import MapToolHelp from "$lib/components/ui/components/MapTools/MapToolHelp/MapToolHelp.svelte";
-	import Map from "$lib/components/Map.svelte";
-	import MapToolTheme from "$lib/components/Tools/Theme.svelte";
-	import Language from "$lib/components/Tools/Language.svelte";
-	import { Attributions } from "$lib/app/attributions";
-	import MapToolConfigSwitcher from "./ui/components/MapTools/MapToolConfigSwitcher/MapToolConfigSwitcher.svelte";
+	import { SvelteComponent } from "svelte";
+	import { writable } from "svelte/store";
+	import { _ } from "svelte-i18n";
 	import { LogoGithub } from "carbon-icons-svelte";
 	import { HeaderActionLink } from "carbon-components-svelte";
 
@@ -60,6 +35,7 @@
 	import MapToolIsochrones from "./tools/MapToolIsochrones/MapToolIsochrones.svelte";
 	import MapToolConfigSwitcher from "./tools/MapToolConfigSwitcher/MapToolConfigSwitcher.svelte";
 	import MapToolFlooding from "./tools/MapToolFlooding/MapToolFlooding.svelte";
+	import MapToolRainStress from "./tools/MapToolRainStress/MapToolRainStress.svelte";
 	import MapToolZonalStatistics from "./tools/MapToolZonalStatistics/MapToolZonalStatistics.svelte";
 
 	const settings = writable<any>({});
@@ -74,22 +50,25 @@
 	$: title = $settings.title ? $settings.title + " - " + $settings.subTitle : $_("general.loading");
 
 	const orderedKeys = [
-		'layerLibrary',
-        'layerManager',
-        'flooding',
-		'stories',
-        'projects',
-        'bookmarks',
-        'measure',
-		'isochrones',
-    ]; // Standard order of top left tools in toolmenu
+		"layerLibrary",
+		"layerManager",
+		"flooding",
+		"rainStress",
+		"zonalStatistics",
+		"stories",
+		"projects",
+		"bookmarks",
+		"measure",
+		"isochrones"
+	]; // Standard order of top left tools in toolmenu
 
-	$: toolOrder = {
-        layerLibrary: MapToolLayerLibrary,
-        layerManager: MapToolLayerManager,
-        flooding: MapToolFlooding,
-        stories: MapToolStories,
-        projects: MapToolProjects,
+	let toolOrder: Record<string, typeof SvelteComponent<any>> = {
+		layerLibrary: MapToolLayerLibrary,
+		layerManager: MapToolLayerManager,
+		flooding: MapToolFlooding,
+		rainStress: MapToolRainStress,
+		stories: MapToolStories,
+		projects: MapToolProjects,
 		bookmarks: MapToolBookmark,
 		measure: MapToolCesiumMeasure,
 		isochrones: MapToolIsochrones,
@@ -97,22 +76,26 @@
 	};
 
 	function toolProps(toolKey: string) {
-		if (toolKey === 'layerLibrary') {
-			return { };  
-		} else if (toolKey === 'layerManager') {
-			return { layers: $layers, library };
-		} else if (toolKey === 'flooding') {
-			return { };
-		} else if (toolKey === 'stories') {
-			return { };
-		} else if (toolKey === 'projects') {
-			return { };
-		} else if (toolKey === 'bookmarks') {
-			return { };
-		} else if (toolKey === 'measure') {
-			return { };
-		} else if (toolKey === 'isochrones') {
-			return { };
+		if (toolKey === "layerLibrary") {
+			return {};
+		} else if (toolKey === "layerManager") {
+			return { map: $map };
+		} else if (toolKey === "flooding") {
+			return {};
+		} else if (toolKey === "rainStress") {
+			return {};
+		} else if (toolKey === "stories") {
+			return {};
+		} else if (toolKey === "projects") {
+			return {};
+		} else if (toolKey === "bookmarks") {
+			return {};
+		} else if (toolKey === "measure") {
+			return {};
+		} else if (toolKey === "isochrones") {
+			return {};
+		} else if (toolKey === "zonalStatistics") {
+			return {};
 		}
 		return {};
 	}

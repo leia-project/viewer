@@ -454,6 +454,7 @@
             "searchRegion": "Rechercher une r?gion",
             "noResults": "Pas de r?sultats",
             "scenario": "Sc?nario",
+            "scenarioItem": "{amount}mm en 48 heures",
             "hourSinceRainfall": "heures depuis l'averse"
         },
         "isochrones": {

@@ -464,6 +464,7 @@
             "searchRegion": "Zoek regio",
             "noResults": "Geen resultaten",
             "scenario": "Scenario",
+            "scenarioItem": "{amount}mm in 48 uur",
             "hourSinceRainfall": "uur na stortbui"
         },
         "isochrones": {

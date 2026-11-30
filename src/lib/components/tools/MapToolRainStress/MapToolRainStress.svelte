@@ -35,15 +35,17 @@
 	let rainfallLayerController: RainfallLayerController | undefined;
 
 	hoveredRegion.subscribe((region) => {
-		rainfallLayerController?.geoJsonLayer.hoveredFeature.set(region);
+		rainfallLayerController?.geoJsonLayer?.hoveredFeature.set(region);
 	});
 	
 	tool.settings.subscribe(async(settings?: RainfallToolSettings) => {
 		if (settings) {
+			if (!settings.regionsUrl) {
+				console.error("rainStress tool: 'settings.regionsUrl' is not configured");
+				return;
+			}
 			rainfallLayerController = new RainfallLayerController(map, settings, activeRegion, selectedScenario);
-			const regionsUrl = settings.regionsUrl
-				? new URL(settings.regionsUrl, `${location.origin}${base}/`).toString()
-				: 'https://virtueel.zeeland.nl/tiles_other/brs/regions_wgs84.geojson';
+			const regionsUrl = new URL(settings.regionsUrl, `${location.origin}${base}/`).toString();
 			const regionCollection = await fetch(regionsUrl).then(res => res.json());
 			regions = regionCollection.features;
 			rainfallLayerController.addRegions(regions);
@@ -96,7 +98,7 @@
 							<div class="info-content">
 								<Dropdown
 									label={scenario}
-									items={$activeRegion.properties.scenarios.map((sc) => ({ id: sc, text: sc + "mm in 48 uur"}))}
+									items={$activeRegion.properties.scenarios.map((sc) => ({ id: sc, text: $_('tools.rainStress.scenarioItem', { values: { amount: sc } }) }))}
 									bind:selectedId={$selectedScenario}
 									titleText={scenario}
 								/>

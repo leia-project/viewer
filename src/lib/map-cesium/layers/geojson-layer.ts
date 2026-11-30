@@ -73,8 +73,6 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	private defaultLineWidth: number = 3;
 	private alpha: number = 1.0;
 	private rainfallPolygonColor: Cesium.ColorMaterialProperty = new Cesium.ColorMaterialProperty(Cesium.Color.LIGHTBLUE.withAlpha(0.5));
-	private hoveredPolygonColour: Cesium.ColorMaterialProperty = new Cesium.ColorMaterialProperty(Cesium.Color.fromBytes(50, 120, 200, 180))
-	private polygonOutlineColor: Cesium.ConstantProperty = new Cesium.ConstantProperty(Cesium.Color.LIGHTBLUE.withAlpha(0.5));
 
 	public colorGradientStart: Cesium.Color = Cesium.Color.BLUE;
 	public colorGradientEnd: Cesium.Color = Cesium.Color.RED;
@@ -101,10 +99,9 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	private clickedEntity: Cesium.Entity | undefined;
 	private featureItems: Array<{ entity: Cesium.Entity; feature: any }> = [];
 	private entityFeatureLookup: WeakMap<Cesium.Entity, any> = new WeakMap();
-	private highlightedMaterials: WeakMap<Cesium.Entity, Cesium.MaterialProperty> = new WeakMap();
-	private highlightedOutlineColors: WeakMap<Cesium.Entity, Cesium.Property | undefined> = new WeakMap();
-	// Set when features are loaded through loadFeatures(); highlight colors are then driven by callback properties
-	private useHighlightMaterials: boolean = false;
+	// Only layers filled through loadFeatures() (rain stress regions) get hover/click highlighting and fly-to;
+	// regular GeoJSON layers keep their default behaviour.
+	private interactive: boolean = false;
 	private currentHovered: any | undefined;
 	private currentActive: any | undefined;
 	private pendingMouseMove: any | undefined;
@@ -175,8 +172,9 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		this.outlineWidth = 1;
 		this.addOutlines()
 		this.buildFeatureItems();
-		this.useHighlightMaterials = true;
+		this.interactive = true;
 		this.applyHighlightMaterials();
+		if (this.map.viewer.dataSources.contains(this.source)) this.addMouseEvents();
 		this.loaded = Promise.resolve();
 		if (!this.config.cameraPosition) this.setDefaultCameraPosition();
 		this.source.show = true;
@@ -280,6 +278,7 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	}
 
 	private addMouseEvents(): void {
+		this.removeMouseEvents();
 		this.map.on("mouseLeftClick", this.leftClickHandle);
 		this.map.on("mouseMove", this.moveHandle);
 	}
@@ -297,17 +296,12 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		this.unsubscribers.push(
 			this.hoveredFeature.subscribe((feature) => {
 				this.currentHovered = feature;
-				if (this.useHighlightMaterials) {
-					this.map.refresh();
-					return;
-				}
-				this.updatePolygonHighlights();
+				this.map.refresh();
 			}),
 			this.activeFeature.subscribe((feature) => {
 				this.currentActive = feature;
-				if (!this.useHighlightMaterials) this.updatePolygonHighlights();
 				this.map.refresh();
-				if (feature) {
+				if (feature && this.interactive) {
 					const entities = this.featureItems.filter(i => i.feature === feature).map(i => i.entity);
 					if (entities.length > 0) {
 						const target = this.clickedEntity && entities.includes(this.clickedEntity)
@@ -338,7 +332,7 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		await this.loaded;
 		await this.map.viewer.dataSources.add(this.source);
 		this.addListeners();
-		this.addMouseEvents();
+		if (this.interactive) this.addMouseEvents();
 		this.setAvailableProperties();
 		this.setStyle(get(this.style));
 		get(this.visible) ? this.show() : this.hide();
@@ -398,9 +392,6 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 			markerSymbol: "",
 			clampToGround: this.clampToGround
 		});
-
-		this._features = geojson.features ?? [];
-		this.buildFeatureItems();
 
 		if (!this.config.cameraPosition) this.setDefaultCameraPosition();
 
@@ -531,11 +522,11 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	}
 
 	public setStyle(property: string): void {
-		if (this.useHighlightMaterials) {
+		// Interactive layers get their colors from callback properties (see applyHighlightMaterials)
+		if (this.interactive) {
 			this.map.refresh();
 			return;
 		}
-		this.restorePolygonHighlights();
 		this.defaultColorPolygon = new Cesium.ColorMaterialProperty(
 			this.defaultColorPolygon
 				.getValue(this.map.viewer.clock.currentTime)
@@ -544,28 +535,20 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		if (property === "default") {
 			this.setDefaultStyle();
 			this.legend.set([]);
-			this.updatePolygonHighlights();
 			return;
 		}
 		if (property === "custom") {
 			this.setCustomStyle();
 			this.legend.set([]);
-			this.updatePolygonHighlights();
 			return;
 		}
-		const prop = this.availableProperties.find(p => p.propertyName === property);
-		if (!prop) {
-			this.updatePolygonHighlights();
-			return;
-		}
+		const prop = this.availableProperties.find((p) => p.propertyName === property);
+		if (!prop) return;
 		if (prop.propertyType !== "string") this.forceRandomColors = false;
 		if (prop.propertyType === "number") {
 			const min = prop.range?.min;
 			const max = prop.range?.max;
-			if (!min || !max) {
-				this.updatePolygonHighlights();
-				return;
-			}
+			if (!min || !max) return;
 			this.setNumberStyle(prop, min, max);
 			this.makeNumberLegend(min, max, 10);
 			this.styleType.set("number");
@@ -573,51 +556,6 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 			this.setStringStyle(prop);
 			this.styleType.set("string");
 		}
-		this.updatePolygonHighlights();
-	}
-
-	private restorePolygonHighlights(): void {
-		for (const item of this.featureItems) {
-			const polygon = item.entity.polygon;
-			if (!polygon) continue;
-
-			if (this.highlightedMaterials.has(item.entity)) {
-				polygon.material = this.highlightedMaterials.get(item.entity)!;
-				this.highlightedMaterials.delete(item.entity);
-			}
-			if (this.highlightedOutlineColors.has(item.entity)) {
-				polygon.outlineColor = this.highlightedOutlineColors.get(item.entity);
-				this.highlightedOutlineColors.delete(item.entity);
-			}
-		}
-	}
-
-	private updatePolygonHighlights(): void {
-		const active = get(this.activeFeature);
-		for (const item of this.featureItems) {
-			const polygon = item.entity.polygon;
-			if (!polygon) continue;
-
-			const isHoveredOrActive = item.feature === this.currentHovered || item.feature === active;
-			if (isHoveredOrActive) {
-				if (!this.highlightedMaterials.has(item.entity)) {
-					this.highlightedMaterials.set(item.entity, polygon.material);
-					this.highlightedOutlineColors.set(item.entity, polygon.outlineColor);
-				}
-				polygon.material = new Cesium.ColorMaterialProperty(Cesium.Color.TRANSPARENT);
-				polygon.outlineColor = this.polygonOutlineColor;
-			} else {
-				if (this.highlightedMaterials.has(item.entity)) {
-					polygon.material = this.highlightedMaterials.get(item.entity)!;
-					this.highlightedMaterials.delete(item.entity);
-				}
-				if (this.highlightedOutlineColors.has(item.entity)) {
-					polygon.outlineColor = this.highlightedOutlineColors.get(item.entity);
-					this.highlightedOutlineColors.delete(item.entity);
-				}
-			}
-		}
-		this.map.refresh();
 	}
 
 	// Re-applies a string style with fresh random colors, ignoring any configured classMapping.
