@@ -102,6 +102,7 @@ Base configuration for the viewer such as start position, UI colors.
 |startPosition|Startposition of the camera|[startPosition](#startposition)|
 |startCameraMode3D|Choose to start the camera in 2D or 3D mode|boolean|
 |startToolOpen|Choose the id of the map tool you want the viewer to start with already opened. Current support: `layermanager`, `stories`|string|
+|accessibility|Accessibility options for the viewer|[accessibility](#accessibility)|
 |colors|Colors to use in de app, for more info check Carbon Design|[colors](#colors)|
 |title|The title shown in the top bar of the viewer|string|
 |subTitle|Subtitle shown in the top bar after the title|string|
@@ -142,11 +143,31 @@ The start position of the camera. Since we are using a 3D viewer we need more th
 }
 ```
 
-#### Colors
-Colors for the GUI. The black header cannot be changed currently, this is an open issue for the Carbon Design svelte components devs.
+#### accessibility
+Accessibility options. Currently used to enable trackpad mode: an extra button next to the zoom/home buttons that expands a set of camera controls (height up/down, tilt up/down, rotate left/right).
 
 |value|description|type|
 |-|-|-|
+|trackpadMode|Show the trackpad camera controls button on the map|boolean|
+|trackpadStepAngle|Degrees the camera tilts/rotates per button click (default 5)|number|
+|trackpadStepHeightFactor|Fraction of the current camera height the camera moves up/down per button click (default 0.1)|number|
+
+```json
+"accessibility": {
+    "trackpadMode": true,
+    "trackpadStepAngle": 5,
+    "trackpadStepHeightFactor": 0.1
+}
+```
+
+#### Colors
+Colors for the GUI.
+
+|value|description|type|
+|-|-|-|
+|header-color|Background color of the header bar|string|
+|title-color|Color of the title text in the header|string|
+|sub-title-color|Color of the subtitle text in the header|string|
 |ui-background|Default page background|string|
 |interactive-01|Primary interactive color. Primary buttons|string|
 |interactive-02|Secondary interactive color. Secondary button|string|
@@ -297,17 +318,19 @@ Layer definition
 |value|description|type|
 |-|-|-|
 |id|Unique layer id|string|
-|type|Layer type, supported layer types:<br /> ```basiskaart```, ```wms```, ```wmts```, ```tms```, ```vectortiles```, ```3dtiles```, ```geojson```, ```modelanimation```, ```custom```|string|
+|type|Layer type, supported layer types:<br /> ```basiskaart```, ```wms```, ```wmts```, ```tms```, ```vectortiles```, ```3dtiles```, ```3dtiles-voxel```, ```geojson```, ```modelanimation```, ```custom```|string|
 |title|Layer title|string|
 |groupId|Id of the group where this layer belongs to or empty string, will be placed under uncategorized in library|string|
 |description|Simple text field in which a layer description can be provided|string|
 |imageUrl|URL of an example image of layer, will be shown in layer library|string|
-|legendUrl|URL of legend image or empty string|string|
+|legendEnabled|Choose whether legend image is shown or not (default false)|boolean|
+|legendUrl|URL of legend image or empty string. Use an empty string if you intend to get dynamic legends for ```wms``` layers using the style switcher tool|string|
 |isBackground|Set to true to use this as a background layer, background layers are separated from the thematic layers in the layer manager and only 1 background layer can be active at a time|boolean|
 |defaultAddToManager|True if layer should be inmediately available in the layer manager tool on startup|boolean|
 |defaultOn|True if this layer should be visible at start up, use this together with defaultAddToManager|boolean|
 |attribution|Attribution for the layer data, to be displayed at at layer information page|string|
 |metadata|An array of {"key":"somekey","value":"somevalue"} pairs, to store custom metadata which is shown in the layer library|array[KeyValue]|
+|metadataUrl|URL of a metadata document for the layer. The layer library parses it and shows its contents, and falls back to a link to the document when no `metadata` entries are set; the layer manager and the zonal statistics panel show an information icon that opens the URL in a new tab|string|
 |transparent|True if layer can be transparent|boolean|
 |disablePopup|True if the feature info popup should be turned off|boolean|
 |opacity|Number between 0 (opaque) and 100 (transparent)|number|
@@ -321,6 +344,7 @@ Layer definition
 |url|base URL for the layer service||string|
 |featureName|Name of feature or wms layer, can be found in WMS GetCapabilities||string|
 |contenttype|The http content type for the map data to be retrieved|image/png|string|
+|webMercator|Use the Web Mercator tiling scheme for EPSG:3857 WMS services. If omitted or false, Cesium's geographic tiling scheme is used.|false|boolean|
 
 ```json
 {
@@ -346,10 +370,23 @@ Layer definition
 	"settings": {
 		"url": "https://geo.rijkswaterstaat.nl/services/ogc/gdr/beheerkaart_nat/ows?service=WMS&&version=1.3.0",
 		"featureName": "beheer_vlakken",
-		"contenttype": "image/png"
+		"contenttype": "image/png",
+		"tools": {
+			"styleSwitcher": {
+				"enabled": true
+			}
+		}
 	}
 }
 ```
+
+##### WMS tools
+- <b>styleSwitcher:</b> Automatically retrieve a list of available styles from the GetCapabilities that you can switch between. Also dynamically updates the legend
+
+|value|description|default|type|
+|-|-|-|-|
+|enabled|Enable the tool|false|boolean|
+
 
 #### LayerSettings for type wmts
 LayerSettings
@@ -400,6 +437,8 @@ LayerSettings
 |style|A cesium 3D Tiles style object as defined in [the documentation](https://cesium.com/learn/cesiumjs/ref-doc/Cesium3DTileStyle.html). For pointclouds, this is where you set the `pointSize` attribute. ||Object|
 |themes|List of type theme, themes can be used to style features in 3D Tiles||Array<[Theme](#themes-for-3d-tiles)>|
 |filter|Filter to apply to the 3D Tiles layer.||[3D Tiles Filter](#filtering-3d-tiles)|
+|subsurface|Mark the tileset as a subsurface dataset so it follows the subsurface exaggeration slider, see [Subsurface layers](#subsurface-layers)|false|boolean|
+|depthScale|Metadata property names for the click depth scale of a subsurface tileset, see [Column depth scale](#column-depth-scale)|`{ "id": "bro_id", "top": "top_nap", "bottom": "bottom_nap" }`|object|
 
 ```json
 {
@@ -498,13 +537,176 @@ It is possible to filter 3D tiles based on properties of a feature. The value of
 }
 ```
 
+##### Subsurface layers
+
+Datasets below ground level (voxel models, boreholes, CPTs) are usually only a few tens of meters deep, which is hard to read at true scale. The *subsurface exaggeration* slider in the layer manager's background controls stretches such layers vertically away from a pivot height, leaving the terrain untouched. This slider is only shown when the config contains at least one subsurface layer, and stays disabled until one of them is visible.
+
+A layer takes part in subsurface exaggeration when its settings contain `"subsurface": true`. The default differs per type:
+
+- `3dtiles-voxel` is subsurface by default. Set `"subsurface": false` for above-surface voxel data, which then renders at true scale, without a depth scale, and ignores the subsurface slider.
+- `3dtiles` is a regular tileset by default. With the flag it is rendered unlit, without shadows, and stretched by a custom shader. Clicking a feature draws a [column depth scale](#column-depth-scale) when the tileset carries interval metadata.
+
+All subsurface layers stretch away from the same pivot: 0 of the project's vertical datum, set with `verticalDatum` in the [cesium tool settings](#cesium). Sharing one pivot keeps equal depths at equal heights across layers. The datum's `offset` is the ellipsoidal height of its 0, i.e. the geoid separation of the project area, and depth labels read in its `name`. Set it for your project area: the pivot and all depth scales depend on it, and the offset should match how the datasets' heights were converted from the datum. One offset per project is accurate as long as the geoid separation barely varies across the project area. The scene-wide `verticalExaggeration` applies on top of the subsurface exaggeration, and depth scales and the voxel slice plane follow both. The initial factor can be set with `subsurfaceExaggeration` in the [cesium tool settings](#cesium).
+
+```json
+{
+	"id": "geotop-voxel",
+	"type": "3dtiles-voxel",
+	"title": "GeoTOP (voxels)",
+	"defaultAddToManager": true,
+	"transparent": true,
+	"settings": {
+		"url": "https://example.com/geotop/tileset.json",
+		"subsurface": true,
+		"defaultProperty": "lithology",
+		"properties": [
+			{ "name": "lithology", "label": "Lithoclass" },
+			{ "name": "stratigraphy", "label": "Stratigraphy" }
+		]
+	}
+}
+```
+
+##### Column depth scale
+
+A subsurface 3D Tiles layer whose features are intervals of vertical columns (boreholes, cone penetration tests) gets a depth scale in the configured vertical datum when the user clicks an interval. This is a 3D Tiles feature only: the `custom` layer with `wells: "true"` draws monitoring wells as entities and is not affected. The scale spans the whole column: the highest top and lowest base of all intervals sharing the clicked feature's id, read from the tileset metadata. It stretches with the subsurface exaggeration slider like the column itself.
+
+Requirements on the tileset:
+- Every interval must be its own pickable feature with an id, a top and a base in meters of the configured vertical datum, for example via `EXT_structural_metadata` or a batch table. The geometry itself is free: instanced cylinders, separate meshes or batched meshes with a feature ID attribute all work.
+- All intervals of one column must be in the same tile, since the scale aggregates them from the clicked tile.
+- The property names are set with `settings.depthScale`. The defaults are those of the BRO tilesets (`bro_id`, `top_nap`, `bottom_nap`); a tileset without the id property never shows a scale.
+
+```json
+"settings": {
+	"url": "https://example.com/soundings/tileset.json",
+	"subsurface": true,
+	"depthScale": { "id": "sounding_id", "top": "top_m", "bottom": "base_m" }
+}
+```
+
+##### Example: BRO boreholes and CPTs
+
+Boreholes (BHR-GT) and cone penetration tests (CPT) from the Dutch [Basisregistratie Ondergrond (BRO)](https://basisregistratieondergrond.nl/) are shown as two layers per dataset: a GeoJSON point layer with the locations and a subsurface 3D Tiles layer with the stacked intervals. No special layer type is needed:
+
+- The locations layer draws its points as circles via `style.pointSize`, clamps them to the terrain with `clampToTerrain` so they stay on the ground next to the 3D columns, and uses `styleableProperties` with `propertyLabels` to offer a curated, labelled set of properties in the styling dropdown and `styleColors` for a fixed palette per property, so the same category gets the same colour across the borehole and CPT layers.
+- The 3D layer sets `subsurface` and uses themes for a colour per `lithology`; the BRO default `depthScale` keys apply.
+- To open the official BRO data and graphs from the attribute table, add a `bro` handler to the [featureInfo tool](#featureinfo) for the `bro_id` field.
+
+```json
+[
+	{
+		"id": "bro-bhr-gt-2d",
+		"type": "geojson",
+		"title": "BRO boreholes (locations)",
+		"defaultAddToManager": true,
+		"defaultOn": true,
+		"settings": {
+			"url": "https://example.com/bro/bhrgt_locations.geojson",
+			"clampToGround": true,
+			"clampToTerrain": true,
+			"style": { "pointSize": 8, "pointColor": "#1a73e8", "stroke": "#ffffff", "strokeWidth": 1 },
+			"styleableProperties": ["accountable_party", "quality_regime"],
+			"propertyLabels": { "accountable_party": "Bronhouder", "quality_regime": "Kwaliteitsregime" },
+			"styleColors": {
+				"quality_regime": { "IMBRO": "#24a148", "IMBRO/A": "#ff832b" }
+			}
+		}
+	},
+	{
+		"id": "bro-bhr-gt-3d",
+		"type": "3dtiles",
+		"title": "BRO boreholes (3D)",
+		"defaultAddToManager": true,
+		"defaultOn": false,
+		"settings": {
+			"url": "https://example.com/bro/bhrgt_3dtiles/tileset.json",
+			"subsurface": true,
+			"defaultTheme": "Lithology",
+			"themes": [
+				{
+					"title": "Lithology",
+					"legend": [
+						{ "color": "#994c3a", "label": "Peat" },
+						{ "color": "#009608", "label": "Clay" },
+						{ "color": "#fefe08", "label": "Sand" }
+					],
+					"conditions": [
+						["${lithology} === 'veen'", "color('#994c3a')"],
+						["${lithology} === 'klei'", "color('#009608')"],
+						["${lithology} === 'zand'", "color('#fefe08')"],
+						["true", "color('#ff00ff')"]
+					]
+				}
+			]
+		}
+	}
+]
+```
+
+#### LayerSettings for type 3dtiles-voxel
+
+Renders a [3D Tiles voxel tileset](https://github.com/CesiumGS/3d-tiles/tree/main/extensions/3DTILES_content_voxels) with categorical properties (e.g. lithology, stratigraphy). The layer control lets the user switch property, hide individual categories and clip the volume along its x, y and z extent. Only categorical properties are supported: each property value is an 8-bit integer class index (0-255) that the legend maps to a label and a color, read from the tileset's metadata schema.
+
+Voxel data is often below ground (e.g. GeoTOP), but doesn't have to be: a voxel layer is treated as subsurface by default, set `"subsurface": false` for above-ground data. Depths are shown in the configured [vertical datum](#subsurface-layers), whose 0 is also the exaggeration pivot.
+
+Under *Slicing*, the West–East and South–North sliders read as a percentage of the volume's extent, the Bottom–Top slider in heights of the vertical datum (e.g. `-50.2m NAP – +39.8m NAP`), with the dataset's full extent below the track. Drag a slider's band to move the whole window. *Drag slice plane* adds a horizontal plane at the top cut that can be dragged up and down in the scene, labelled with its height in the datum. It is linked to the Bottom–Top slider and can be hidden or reset from the layer control.
+
+While a voxel layer is visible, FXAA is switched off regardless of the `fxaa` setting, as it slows voxel rendering down considerably. The `fxaa` setting applies again once no voxel layer is visible.
+
+|value|description|default|type|
+|-|-|-|-|
+|url|URL to tileset.json of the voxel tileset||string|
+|properties|Properties of the voxel data the user can switch between, as `{ "name": string, "label"?: string }`. `name` is the property name in the tileset, `label` the name shown in the layer control. At least one is required||Array<object>|
+|defaultProperty|Name of the property shown when the layer is added|First in `properties`|string|
+|subsurface|Whether the dataset is below the surface, so it follows the subsurface exaggeration slider and shows a depth scale. Set to `false` for above-surface voxel data, see [Subsurface layers](#subsurface-layers)|true|boolean|
+|screenSpaceError|Pixels of error before a tile is refined into its children. Higher draws coarser levels and renders faster. No effect on a tileset with a single tile|4 (Cesium default)|number|
+|shading|Per-face shading so the relief of the voxel surface is visible. Setting it (`true` or `false`) shows a shading toggle in the layer control, with this value as its initial state. Omit it to hide the toggle and render without shading||boolean|
+
+The layer needs a terrain provider: without terrain the globe surface sits on the ellipsoid, which can be tens of meters below the vertical datum, so the voxels appear to float above it.
+
+The legend comes from the tileset's [metadata schema](https://docs.ogc.org/cs/22-025r4/22-025r4.html#metadata-enum) (`schema` or `schemaUri` in tileset.json). Each property is a `SCALAR` `UINT8` that points at its enum with `extras.enumType`. As of now (2026), CesiumJS cannot render voxel properties of `"type": "ENUM"`. Each enum value is a class index with its `description` (or else its `name`) as label and an RGB color (0-255) in `extras.color`. The property's `noData` index is rendered fully transparent. Class indices without an enum value render grey, properties without an enum render entirely grey. Hiding a class from the layer control works for indices 0-30:
+
+```json
+{
+	"id": "voxel",
+	"enums": {
+		"lithology": {
+			"valueType": "UINT8",
+			"values": [
+				{ "value": 0, "name": "a", "description": "antropogeen", "extras": { "color": [200, 200, 200] } },
+				{ "value": 1, "name": "v", "description": "organisch materiaal (veen)", "extras": { "color": [157, 78, 64] } }
+			]
+		}
+	},
+	"classes": {
+		"voxel": {
+			"properties": {
+				"lithology": {
+					"type": "SCALAR",
+					"componentType": "UINT8",
+					"noData": 255,
+					"extras": { "enumType": "lithology" }
+				}
+			}
+		}
+	}
+}
+```
+
+See [Subsurface layers](#subsurface-layers) for a full layer example.
+
 #### LayerSettings for type GeoJSON
 
 |value|description|default|type|
 |-|-|-|-|
 |url|URL to the GeoJSON file||string|
 |clampToGround|Choose to clamp the layer to the terrain|true|boolean|
-|style|If it is a string, it points to the property of the GeoJSON to base the styling on. If it is an object, it can contain a `stroke` (HEX-string), `strokeWidth` (number) and `fill` (HEX-string).||string or object|
+|style|If it is a string, it points to the property of the GeoJSON to base the styling on. If it is an object, it can contain a `stroke` (HEX-string), `strokeWidth` (number) and `fill` (HEX-string). With `pointSize` (pixels) and optionally `pointColor` (HEX-string), point features are drawn as circles instead of map pins, outlined with `stroke`/`strokeWidth` and always drawn on top.||string or object|
+|classMapping|Optional value-to-color map for class-based styling of the `style` attribute. Keys are attribute values, values are HEX colors. The layer manager's color randomizer overrides these with random colors on demand.||object|
+|styleColors|Fixed colors per property value, as a nested map `{ propertyName: { value: HEX } }`, for any property offered in the styling dropdown. This is the per-property counterpart of `classMapping`, which colors only the property named in `style`; where both cover a value, `styleColors` wins. Values not listed get a random color. Use the same map on related layers so a category keeps its color across them.||object|
+|styleableProperties|Whitelist of property names offered in the styling dropdown, in the given order. When omitted, every string/number property is listed alphabetically. Use it to hide noisy properties (ids, raw dates) that would otherwise explode into hundreds of categories.||array|
+|propertyLabels|Human-readable labels for the styling dropdown, as `{ propertyName: label }`. Falls back to the raw property name when a property is absent.||object|
+|clampToTerrain|Clamp circle points (see `style.pointSize`) to the terrain provider only, instead of to the ground (terrain + 3D Tiles). Keeps markers on the surface next to 3D Tiles layers|false|boolean|
 |tools|Selection of GeoJSON tools available in the layer manager||tool|
 
 ##### GeoJSON tools
@@ -536,6 +738,33 @@ It is possible to filter 3D tiles based on properties of a feature. The value of
 			"stroke": "#0000ff",
 			"strokeWidth": 10,
 			"fill": "#ff0000"
+		},
+		"clampToGround": true,
+		"tools": {
+			"extrude": {
+				"slider_min": 0,
+				"slider_max": 10,
+				"slider_step": 1
+			}
+		}
+	}
+},{
+	"id": "2",
+	"type": "geojson",
+	"title": "GeoJSON layer 2",
+	"groupId": "1",
+	"isBackground": false,
+	"defaultAddToManager": true,
+	"defaultOn": true,
+	"settings": {
+		"url": "https://some-site.nl/file.geojson",
+		"style": "label",
+		"classMapping": {
+			"A": "#44ce1b",
+			"B": "#bbdb44",
+			"C": "#f7e379",
+			"D": "#f2a134",
+			"E": "#e51f1f"
 		},
 		"clampToGround": true,
 		"tools": {
@@ -681,11 +910,14 @@ Layer manager to show the layers that are added to the map. From this tool a use
 
 Tool to show a feature info popup when a user clicks on the map. In the fields part of the settings it is possible to define a handler for a field returned from a layer. In the below JSON example the Feature Info box will make the value of a field/attribute with the name 'image', 'document' and 'plot' clickable. When the value is clicked the value is handled by a handler. In this case, when a user clicks the value of the image field a zoomable image will pop up in the viewer, when the value of a document field is clicked, a pdf will open, and when the value of a plot field is clicked, a timeseries chart will open. 
 <br />
-Currently supported handlers: ```image```, ```pdf``` and ```chart```. 
+Currently supported handlers: ```image```, ```pdf```, ```chart``` and ```bro```. 
 <br />
 For ```image``` and ```pdf```, the handler expects the value to be an URL. 
 <br />
 For ```chart```, the handler expects an array of objects (data points) in the format ```[{x: datestring, y: value}, {x: datestring, y: value}, ...]``` where the ```y``` key can be a custom name.
+<br />
+For ```bro```, the handler expects a BRO object id (e.g. `BHR000000123456` or `CPT000000012345`), typically the `bro_id` field of a [BRO layer](#example-bro-boreholes-and-cpts). It fetches the object from the public BRO REST API and shows the official BRO graph and the decoded data in a popup.
+The popup also links to the object in the [BROloket](https://www.broloket.nl/ondergrondgegevens).
 
 ```json
 {
@@ -703,6 +935,10 @@ For ```chart```, the handler expects an array of objects (data points) in the fo
 			{
 				"field": "plot",
 				"handler": "chart"
+			},
+			{
+				"field": "bro_id",
+				"handler": "bro"
 			}
 		]
 	}
@@ -774,15 +1010,15 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 |showMouseCoordinates|Debug window in viewer to show coordinates for mouse position|false|boolean|
 |showCameraPosition|Debug window to show the current camera position, updates on move|false|boolean|
 |showLoadingWidget|Show a small bar on the bottom of the viewer showing the loading progress of layers|false|boolean|
-|fxaa|FXAA enabled|false|Boolean|
-|msaa|MSAA samples|4|number|
+|fxaa|FXAA enabled. Switched off while a [voxel layer](#layersettings-for-type-3dtiles-voxel) is visible|true|Boolean|
+|msaa|MSAA samples|1|number|
 |lighting|Enable lighting the globe with the scene's light source|true|boolean|
 |animate|Enable when displaying animated models else animations only update when the viewer refreshes it's view such as when panning/zooming|false|boolean|
 |resolutionScale|Gets or sets a scaling factor for rendering resolution. Values less than 1.0 can improve performance on less powerful devices while values greater than 1.0 will render at a higher resolution and then scale down, resulting in improved visual fidelity|window.devicePixelRatio|number|
-|maximumScreenSpaceError|The maximum screen space error used to drive level of detail refinement. for 3D tile layers|1.5|number|
+|maximumScreenSpaceError|The maximum screen space error used to drive level of detail refinement. for 3D tile layers|1.2|number|
 |groundAtmosphere|Ground atmosphere enabled|true|boolean|
 |fog|Fog enabled|true|boolean|
-|highDynamicRange|HDR enabled|true|boolean|
+|highDynamicRange|HDR enabled|false|boolean|
 |pointCloudAttenuation|3D Tile Point Cloud Attenuation enabled, Perform point attenuation based on geometric error|true|boolean|
 |pointCloudAttenuationMaximum|3D Tile Point Cloud Maximum point attenuation in pixels. If undefined, the Cesium3DTileset's maximumScreenSpaceError will be used|0|number|
 |pointCloudAttenuationErrorScale|Scale to be applied to the geometric error before computing attenuation|1|number|
@@ -791,6 +1027,11 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 |pointCloudEDLStrength|Eye dome lighting strength (apparent contrast)|1|number|
 |pointCloudEDLRadius|Thickness of contours from eye dome lighting|1|number|
 |globeOpacity|Opacity percentage of the globe|100|number|
+|verticalExaggeration|Vertical exaggeration of the whole scene (terrain and all 3D layers), see [Cesium's `Scene.verticalExaggeration`](https://cesium.com/learn/cesiumjs/ref-doc/Scene.html#verticalExaggeration)|1|number|
+|showVerticalExaggerationSlider|Show a slider for `verticalExaggeration` in the layer manager's background controls. Useful when subsurface objects sit on raised ground (e.g. boreholes on a dike crest) and should rise with the terrain|false|boolean|
+|subsurfaceExaggeration|Initial vertical exaggeration of [subsurface layers](#subsurface-layers), away from 0 of `verticalDatum`. The slider only appears when the config contains a subsurface layer|1|number|
+|verticalDatum|Vertical reference of the project as `{ "name": string, "offset": number }`. `name` is shown in depth labels (e.g. `-2.5m NAP`), `offset` is the ellipsoidal height in meters of the datum's 0, i.e. the geoid separation of the project area. Its 0 is also the pivot of the subsurface exaggeration, see [Subsurface layers](#subsurface-layers). A missing or invalid field falls back to the default's value, with a console warning when invalid|`{ "name": "NAP", "offset": 44.335 }`|object|
+|enableCollisionDetection|Prevent the camera from moving below the terrain/surface. Set to `true` to prevent going subsurface|false|boolean|
 |terrainProviders|Array of terrain providers, first in list is activated by default, leave out URL to create empty provider (see example below)|-|Terrain Provider|
 
 
@@ -809,6 +1050,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 		"skyAtmosphere": true,
 		"fog": true,
 		"highDynamicRange": false,
+		"enableCollisionDetection": false,
 		"pointCloudAttenuationMaximum": 2,
 		"terrainProviders": [
           {
@@ -827,6 +1069,8 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 #### help
 
 The help tool can be opend from the toolbar or configured to open on startup of the viewer. The help tool presents basic information on how to use the viewer and supports additional information to show in the introduction tab.
+
+Next to the always visible tabs (introduction, movement and library), tabs are shown for the `flooding`, `stories`, `isochrones` and `zonalStatistics` tools when those tools are enabled.
 
 |value|description|type|
 |-|-|-|
@@ -933,7 +1177,7 @@ This tool can be used to add projects with project-specific layers. The project 
 |projects|name|The name of the project|string|
 ||description|A description for the project|string|
 ||polygon|An array of coordinates describing the project delimitation|array of [lon: number, lat: number]|
-||layers|An array of layer id's to be shown for the project|array|
+||layers|An array of layer objects to be shown for the project|array of { id: string, on: boolean, tileset?: string }|
 ||cameraPosition|The default camera position|cameraLocation|
 
 ```json
@@ -967,9 +1211,19 @@ This tool can be used to add projects with project-specific layers. The project 
 					]
 				],
 				"layers": [
-					"DTB 3D",
-					"3D BAG",
-					"Bomen 3D"
+					{
+						"id": "DTB 3D",
+						"on": true
+					},
+					{
+						"id": "3D BAG",
+						"on": false
+					},
+					{
+						"id": "GeoTOP",
+						"on": false,
+						"tileset": "https://virtueel.zeeland.nl/tiles_other/geotop_middelburg/3dtiles/tileset.json"
+					}
 				],
 				"cameraPosition": {
 					"x": 4.94802,
@@ -1007,21 +1261,147 @@ Measuring tool accessible through the toolbar, with this tool the user can add 3
 
 #### stories
 
-Tool for storymapping. Create and show multiple stories in the viewer. Each story can contain multiple chapters with steps which the user can click through. Each chapter has an id, title, button text (shorthand for longer titles) and steps. Each step has a title and description (HTML), a fly-to location, and a set of layers with their settings (id, style, opacity). A story can be opened directly in the viewer through the 'story' search parameter, for example: "https://some-site.nl/?story=mystoryname".
+Tool for storymapping. Create and show multiple stories in the viewer. Each story can contain multiple chapters with steps which the user can click through. Each chapter has an id, title, button text (shorthand for longer titles) and steps. Each step has a title and description (HTML), a fly-to location, and a set of layers with their settings (id, style, opacity, showOpacitySlider). A story can be opened directly in the viewer through the 'story' search parameter, for example: "https://some-site.nl/?story=mystoryname".
 
 |value||description|type|
 |-|-|-|-|
 |alias||**Optional**: Different name for the tool showing in the viewer|string|
 |position||**Optional**: Change the default position of the tool in the top left toolbar. Max value must be equal to the number of enabled tools|integer|
+|showOnMap||**Optional**: Show story markers on the map initially. Defaults to `true`. The overview toggle remains available as before; a toggle inside an opened story requires that story's `showMarkerToggle` option|boolean|
 |stories|name|The name of the story|string|
 ||description|A short description to describe the story|string|
 ||width|The width of the story menu|string|
-||force2DMode|Sets the camera to 2D mode and prevents users from switching camera mode while the story is open|boolean|
+||maxWidth|**Optional**: Maximum width of the story menu, as a CSS length (for example `"50rem"` or `"800px"`). Keeps the text readable on wide screens: the menu is as wide as `width`, but never wider than `maxWidth`. Without this option the width is not limited|string|
+||forceCameraMode|Forces the camera into a fixed mode while the story is open and prevents users from switching camera mode. Accepts `"2D"` or `"3D"`. On opening the story the camera switches to the given mode if needed; on closing it reverts to the previous mode if it was changed|string|
 ||staticCamera|Keeps camera location the same after drawing and between steps|boolean|
+||showMarkerToggle|**Optional**: Show the marker visibility toggle in this story's footer when the story has markers. Defaults to `false`; markers no longer automatically add this button. This only controls the button, not marker visibility or the story overview footer|boolean|
 ||requestPolygonArea|Adds a polygon drawing tool that requests data in each story step from a WMS layer if a WCS layer with an identical name exists. Define whether the tool is enabled and what API should be used (if enabled)|object|
-||baseLayerId|ID of a base layer that can be toggled on or off and can be seen in each story step|string|
+||baseLayerId|ID of a base layer copied into the story and available in each step. Set this when steps do not provide a background layer: opening a story hides the previously visible map layers|string|
 ||chapters|Structure of storysteps within chapters. Each chapter has a chapter id and a list of steps. See the example below|object|
 ||chapterGroups|Groups the chapter ids refer to|object|
+||markers|**Optional**: Story-level content markers, independent of chapter steps. Each has `type: "marker"` and a `beforeAfter`, `image` or `html` action; see below|array|
+||markerSize|**Optional**: Width and height in pixels of all marker icons in this story (chapter, image and content markers). Defaults to `52`. A single marker can override it with its own `markerSize`|number|
+||focusOnMarkers|**Optional**: When `true` (default), steps with `markerCoordinates` centre the camera on those markers, and clicking a marker centres on that marker. Set to `false` to always fly to the step's configured `camera` instead. A step can override this with its own `focusOnMarkers`|boolean|
+
+Besides `title`, `html`, `camera` and `layers`, each step supports these optional settings:
+
+|value|description|default|type|
+|-|-|-|-|
+|focusOnMarkers|Overrides the story's `focusOnMarkers` for this step: `false` flies to this step's `camera` (also when its marker is clicked), `true` centres on its markers|story setting|boolean|
+|showMarkers|Ids of story-level content markers (`markers[].id`) shown in this step. A content marker listed in any step's `showMarkers` is **only** shown in those steps; content markers not listed anywhere stay visible in every step|-|array[string]|
+
+Each layer within a step's `layers` array supports these settings:
+
+|value|description|default|type|
+|-|-|-|-|
+|id|ID of the layer to add in this step|-|string|
+|opacity|Initial opacity percentage of the layer|100|number|
+|style|Style/theme to apply to the layer|-|string|
+|showOpacitySlider|Whether the transparency slider is shown for this layer in the story step|true|boolean|
+|opacitySliderGroup|**Optional**: Layers in the same step with this group name share one slider. The trimmed group name is its label. All members must have the same initial `opacity` between 0 and 100|-|string|
+
+##### Story-level content markers
+
+Define these in `settings.stories[].markers`, alongside `chapters`, not inside a step. They appear as camera icons by default while their story is open in the Stories tool and remain available across all its steps, unless a step lists them in its `showMarkers` (then they only appear in those steps). Set `symbolUrl` to replace the default icon with a custom image. Activating one opens the existing centred gallery overlay without changing the active step, scrolling the story or moving the camera. The story marker toggle hides them and closes their open overlay; changing/closing the story also closes it. They do not add markers or controls to the story selection overview.
+
+|value|description|type|
+|-|-|-|
+|type|**Required**: `"marker"` identifies a story-level content marker|string|
+|id|**Required**: non-empty identifier, unique within the story|string|
+|title|**Required**: marker hover text and overlay title|string|
+|x / y|**Required**: longitude (`-180..180`) and latitude (`-90..90`)|number|
+|action|**Required**: `beforeAfter`, `image` or `html` content, described below|object|
+|symbolUrl|**Optional**: image url that replaces the default camera icon; if loading fails, the default icon is used and a warning is logged|string|
+|maxImageSize|**Optional with `symbolUrl`**: maximum width and height in pixels (aspect ratio is kept, images are never scaled up). Defaults to 128|number|
+|markerSize|**Optional**: icon width and height in pixels; overrides the story's `markerSize`|number|
+
+The built-in `beforeAfter` action needs no HTML or extra package. It overlays two images and starts the draggable divider at 50%; mouse, touch and the native range input's keyboard controls are supported. Both images use the same display frame; use equally sized/aligned images for an accurate comparison. A failed image displays an error placeholder instead of a broken comparison.
+
+```json
+{
+	"type": "marker",
+	"id": "road-comparison",
+	"title": "Before and after",
+	"x": 4.896,
+	"y": 52.375,
+	"action": {
+		"type": "beforeAfter",
+		"before": { "url": "images/story-comparison-before.svg", "label": "Before" },
+		"after": { "url": "images/story-comparison-after.svg", "label": "After" }
+	}
+}
+```
+
+`before.url` and `after.url` are required HTTP(S) or relative image URLs. Their optional `label` fields default to the localized Before/After labels.
+
+For one or more ordinary photos, use the `image` action. The images use the same `{ "url", "label" }` objects as `beforeAfter`; the marker `title` is shown above the photo and each optional `label` as a caption below it. Multiple images get previous/next arrows (and arrow-key navigation). Like every story-level marker, list its `id` in the `showMarkers` of each step where it should appear to reuse it across several steps.
+
+```json
+{
+	"type": "marker",
+	"id": "photos",
+	"title": "Photos of the square",
+	"x": 4.899,
+	"y": 52.373,
+	"action": {
+		"type": "image",
+		"images": [
+			{ "url": "images/photo-1.jpg", "label": "Summer" },
+			{ "url": "images/photo-2.jpg" }
+		]
+	}
+}
+```
+
+For custom content, use `action: { "type": "html", "html": "<!doctype html>..." }` with inline HTML/JavaScript, or `action: { "type": "html", "url": "story-content/widget.html" }` to embed a page. Specify **exactly one** of `html` and `url`. Content is displayed inside the same overlay in an iframe with `sandbox="allow-scripts"`: JavaScript can manipulate its own document, but cannot access the viewer's DOM, cookies or storage. URL content must permit iframe embedding, and its resource requests are subject to the sandbox's opaque-origin/CORS restrictions. No `eval` or script injection into the viewer is used.
+
+The overlay closes using its close button, Escape or its backdrop, and keeps keyboard focus inside while open. Keyboard events do not cross iframe boundaries: inline HTML automatically gets an Escape-to-close bridge; an external page can request closing with `parent.postMessage("story-marker:close", "*")` (for example from its own Escape handler). The viewer accepts this message **only from the currently embedded frame**; other windows cannot close the overlay through this hook.
+
+Invalid markers (including duplicate ids, unknown actions, out-of-range coordinates and unsafe URLs) are skipped with a console warning; other markers and stories remain available. The example configuration includes a working comparison with fictional demo illustrations and an interactive HTML marker; replace these with your own photos/content.
+
+Opening a story first applies the panel width and resizes Cesium, then frames that story's markers in the centre of the **remaining map area**. The configured step camera height/view angle provide a minimum viewing distance, so closely spaced markers do not cause an extreme zoom-in. Opening through a step-navigation marker focuses that marker instead. Step buttons, arrows, chapter navigation and scrolling also centre the active step's `markerCoordinates`, using the step's camera height/view angle and the available terrain height. Independent story-level content markers are not used as step targets. Steps without `markerCoordinates` keep their configured camera destination, and `staticCamera: true` continues to suppress automatic camera movement. Set `focusOnMarkers: false` on the story or a step to fly to the configured step `camera` instead of centring on the markers, for example when a marker is deliberately placed next to the area the step should show.
+
+##### Step-navigation and legacy image markers
+
+Each story step can also define `markerCoordinates`. Use `x` for longitude and `y` for latitude. A step can have one coordinate object or a list of coordinate objects. While a story is open only that story's markers are shown, so they can be used to jump between its steps; hide them with the toggle at the bottom of the story. These existing markers remain supported. Each has a `type`, defaulting to `chapter` when omitted:
+
+- **`chapter`** (default): shows the book icon. The marker label shows the story, chapter, and step name; clicking it opens the story directly on its step.
+- **`text`**: shows the given `text` in a speech bubble on the map instead of an icon. `text` is mandatory for this type. Set `openStoryStep: true` to make the bubble a clickable, keyboard-accessible button that opens its story step.
+- **`image`**: shows a camera icon; clicking it opens the image(s) from `url` in gallery mode. `url` is mandatory for this type and can be a single string or an array of strings — with multiple images the gallery shows arrow controls to navigate between them. Only `http(s)` and relative urls are used.
+
+For `text` and `image` markers, `openStoryStep` defaults to `false`. When set to `true`, activating the marker opens the story on the step containing that marker. For image markers this replaces the gallery action; it does not open both the gallery and the story step. Chapter markers always open their step.
+
+|value|description|type|
+|-|-|-|
+|markerCoordinates|**Optional**: Location or locations of markers for this story step|object or array[object]|
+|type|**Optional**: `chapter` (default), `text`, or `image`|string|
+|x|Longitude of the story marker|number|
+|y|Latitude of the story marker|number|
+|text|**Mandatory when type is `text`**: text shown in the speech bubble. **Optional for type `image`**: tooltip shown when hovering the marker|string|
+|openStoryStep|**Optional for type `text` or `image`**: opens the containing story step when activated instead of leaving text passive or opening the image gallery. Defaults to `false`|boolean|
+|url|**Mandatory when type is `image`**: image url, or array of image urls for gallery mode|string or array[string]|
+|symbolUrl|**Optional for type `chapter` or `image`**, and story-level `type: "marker"`: url of an image that replaces the default map icon. If it cannot be loaded, the default icon is used and a warning is logged to the console|string|
+|maxImageSize|**Optional with `symbolUrl`**: maximum width and height of the symbol in pixels (aspect ratio is kept, images are never scaled up), standard value is 128|number|
+|markerSize|**Optional for type `chapter` or `image`, and story-level `type: "marker"`**: icon width and height in pixels; overrides the story's `markerSize`. A loaded `symbolUrl` image uses `maxImageSize` instead|number|
+|onlyInStep|**Optional**: when `true` the marker is only shown while its own step is active (not in the story overview or other steps). Defaults to `false`|boolean|
+
+##### Runnable story examples
+
+[static/example.config.json](static/example.config.json) includes three stories with instructions in their steps:
+
+|Story|Examples|
+|-|-|
+|Amsterdam|Book markers, clickable and passive text bubbles, image-to-step navigation, a two-image gallery, independent before/after and inline/URL HTML markers, the marker toggle, and a panel capped with `maxWidth`|
+|Kaartlagen en schuifregelaars|Two local GeoJSON layers, separate and grouped sliders, a hidden-control group member that still follows the shared slider, slider/footer state preserved between steps, forced 2D mode, and a capped flexible panel|
+|Vast camerabeeld|`staticCamera: true`, different layer sets without an automatic camera flight, and hidden opacity controls|
+
+The [project area](static/story-examples/area.geojson), [green strips](static/story-examples/green.geojson), and comparison illustrations are **fictional demonstration data**, not real projects or proposals. The two demo layers are off by default. The layer-control stories use terrain `Uit` so their flat local geometry does not depend on a terrain service; closing a story restores the previous layer state and terrain.
+
+For the fixed-camera example, first open the slider story or position the map yourself: a static-camera story intentionally preserves the current view, even when opening it. It does not disable manual panning or zooming.
+
+The URL-based HTML marker loads [marker-widget.html](static/story-examples/marker-widget.html), a self-contained page with an interactive green-space slider. It needs no external assets, works inside the sandbox, and demonstrates the close-message hook for both its button and Escape. The inline HTML marker is a separate counter example. Keep the two HTML forms separate: an action uses either `html` or `url`, never both.
+
+The following larger configuration illustrates the individual settings for adapting these stories to your own data:
 
 ```json
 
@@ -1031,13 +1411,15 @@ Tool for storymapping. Create and show multiple stories in the viewer. Each stor
 	"settings": {
 		"alias":"My Stories",
 		"position": 6,
+		"showOnMap": true,
 		"stories": [
 			{
 				"name": "My Story",
 				"description": "Description of my story",
 				"width": "600px",
-				"force2DMode": false,
+				"forceCameraMode": "2D",
 				"staticCamera": false,
+				"showMarkerToggle": true,
 				"requestPolygonArea": {
 					"enabled": false,
 					"statisticsApi": "https://virtueel.dev.zeeland.nl/ko_api/analyze"
@@ -1052,6 +1434,25 @@ Tool for storymapping. Create and show multiple stories in the viewer. Each stor
 								"html": "<div>Content of the step.</div>",
 								"globeOpacity": 100,
 								"terrain": "PDOK Terrain",
+								"markerCoordinates": [{
+									"type": "chapter",
+									"x": 5.23907,
+									"y": 52.20004
+								},
+								{
+									"type": "text",
+									"text": "This is example text",
+									"openStoryStep": true,
+									"x": 5.23950,
+									"y": 52.20050
+								},
+								{
+									"type": "image",
+									"url": ["https://example.com/image1.jpg", "https://example.com/image2.jpg"],
+									"openStoryStep": true,
+									"x": 5.23860,
+									"y": 52.19960
+								}],
 								"camera": {
 									"x": 5.23907,
 									"y": 52.20004,
@@ -1063,15 +1464,21 @@ Tool for storymapping. Create and show multiple stories in the viewer. Each stor
 								"layers": [
 									{
 										"id": "002",
-										"opacity": 50
+										"opacity": 50,
+										"opacitySliderGroup": "Climate layers"
+									},
+									{
+										"id": "003",
+										"opacity": 50,
+										"opacitySliderGroup": "Climate layers"
 									},
 									{
 										"id": "19747667-ddb2-4162-99f6-a37d5aaa15ea",
-										"style": "Bouwjaar"
+										"style": "Bouwjaar",
+										"showOpacitySlider": false
 									}
 									//etc. You can add as many layers as you want per step
-								]
-							},
+								]							},
 							//etc. You can add as many steps as you want per chapter
 						]
 					},
@@ -1091,6 +1498,119 @@ Tool for storymapping. Create and show multiple stories in the viewer. Each stor
 	}
 }
 ```
+
+
+#### isochrones
+
+Tool to calculate and visualize car isochrones (travel-time areas) around an economic development location and use accounted population growth data to calculate the net migration surplus in the affected area.
+
+|value|description|type|
+|-|-|-|
+|apiUrl|OpenRouteService isochrones endpoint URL|string|
+|accountedPopulationGrowthLayerId|Layer id used to retrieve accounted population growth data|string|
+|accountedPopulationGrowthAttribute|Attribute name in the configured layer that contains the accounted population growth value|string|
+
+```json
+{
+	"id": "isochrones",
+	"enabled": true,
+	"settings": {
+		"apiUrl": "https://virtueel.zeeland.nl/ors/v2/isochrones/driving-car",
+		"accountedPopulationGrowthLayerId": "053",
+		"accountedPopulationGrowthAttribute": "at_woonplekken"
+	}
+}
+```
+
+
+
+#### zonalStatistics
+
+Generic tool to inspect statistics per zone (e.g. per postcode area). The user clicks one or more zone geometries on the map and a floating table appears with one row per data layer added to the table and one or more configurable columns per selected zone. What the map shows and what the table shows are independent: in the tool panel each configured data layer gets a card with a **radio button** that makes it the layer whose values are painted on the zones (so it is always clear which layer you are looking at), while its data is added to the table with the **+** button on the same card (which turns into a red trash-can button to remove the row again). Removing and re-adding a layer immediately updates the rows for the already selected zones; a newly added row briefly flashes blue so it is easy to spot. All layers in the tool are drawn with **one shared colour scheme**: the `classMapping` on the `zoneLayerId` layer (keyed on that layer's `style` attribute) is applied to every configured data layer, so the same value always gets the same colour instead of each GeoJSON layer picking random colours. Because the data layers are attribute joins on the zone code, they all share the zone layer's geometry: the zones are drawn once and only recoloured when another layer is selected, and the data layers themselves are never drawn as map layers at all — only their attributes and colours are read — so adding more layers to the tool does not slow the map down or grow its memory use. The opacity slider on a layer's card sets the fill transparency while that layer is selected. The tool opens with the first configured data layer shown on the map and as the table's first row; when the table has no layers it shows a hint instead of rows and exports are disabled. Data layers are only downloaded when they are actually used: on viewer start just the zone layer is loaded, and each other layer is fetched (one at a time) the first time it is selected on the map or added to the table, with a spinner on its panel card while that happens. The zone boundaries are outlined in black for as long as the tool is open, whichever layer is selected; the zones in the table get a thicker yellow outline and the zone currently focused in the table a thicker blue one. Opening the tool switches off every visible layer in the layer manager except the background layers and the zone layer, so nothing is drawn over the tool's zones; closing the tool empties the table, switches those layers back on and restores the zone layer to the visibility it had before the tool was opened. Each column reads an attribute from the row-layer's feature, so the tool can show categorical labels (colour-styled), numeric statistics, or any mix. Hovering a zone highlights it on the map; selected zones are tinted (the zone currently focused in the table gets the strongest tint), a live count of the selected zones is shown, and export progress is indicated while a PNG, JPEG, PDF or CSV is generated. Each selected zone's table column header has a zoom button that flies the camera to frame that zone. The table can be exported as PNG, JPEG, PDF or CSV; the `tooltipAttribute` description text is included in every export (a description column in the PDF and CSV, and rendered inline in the PNG/JPEG). The PNG/JPEG exports use a dedicated A4-portrait-width sheet where each selected zone is a separate table stacked vertically (rather than the wide side-by-side on-screen table), so the image fits on A4 pages. In the tool panel (left menu) each configured data layer gets a compact card with the radio button and the add/remove-from-table button, plus an opacity slider behind a chevron. The tool ships no built-in colours or branding — everything is config-driven.
+
+|value|description|type|
+|-|-|-|
+|zoneLayerId|Id of the layer holding the clickable zone geometries. This is the only layer of the tool that is actually drawn: it is switched on while the tool is open and every data layer's values are painted onto it. Its `settings.classMapping` (keyed on its `settings.style` attribute) is applied to every data layer, so all layers in the tool share one colour scheme|string|
+|zoneCodeAttribute|Attribute on a zone feature that holds its code (e.g. a postcode). Defaults to `postcode`. Because the data layers are separate datasets joined on this code, codes are matched ignoring case and whitespace (`"4331 ab"` and `"4331AB"` are the same zone); values from `classMapping` are matched ignoring case too|string|
+|layers|Data layers selectable in the panel; each can be added to the table as a row. Each entry is `{ id, title?, groupId?, url?, metadataUrl?, opacity?, columns? }`. A data layer is an **attribute join** on `zoneCodeAttribute` and is drawn on the `zoneLayerId` geometry, so it does **not** need a layer of its own in `layers`: `id` is just a stable key, `title` is the card/row label, `groupId` groups the panel's cards (matching a `groups` entry), `url` is the GeoJSON the attributes are read from (defaults to the zone layer's dataset), `metadataUrl` adds a metadata link to the card, `opacity` (0-100, defaults to 80) is the fill opacity of this layer on the zone geometry, and `columns` overrides the source attribute names this layer reads for one or more columns (see below). When a layer with the same `id` *does* exist in `layers`, its title, group, url, metadata and opacity are used as fallbacks for whatever the entry omits (note that the opacity is then the *same* store as the map layer's, so the card's slider also moves that layer's opacity in the layer manager — set the entry's own `opacity` to keep them separate). The first entry is shown on the map and added to the table when the tool opens. A zone the layer has no feature for is left blank. Only the `zoneLayerId` layer is loaded on viewer start; each data layer's GeoJSON is read one at a time — the first time it is selected or added to the table — and when it shares the zone layer's dataset nothing is downloaded at all|array|
+|columns|Columns rendered per selected zone. Each entry is `{ key?, attribute, label?, hideInTable?, hideInImageExport?, decimals?, tooltipAttribute?, styled? }`. `attribute` is the *default* source attribute name and `key` is the stable id a layer's `columns` override refers to (defaults to `attribute`); `label` defaults to `attribute`; `hideInTable` hides the column in the interactive table; `hideInImageExport` hides the column in the image export; `decimals` (integer 0-20) rounds numeric values of that column to a fixed number of decimals in the table and in every export (omit it to show the raw value); `tooltipAttribute` adds a hover description (and a description column in the PDF and CSV exports, rendered inline in image exports); `styled: true` colours the cell using `valueStyles`|array|
+|valueStyles|Optional value-to-colour map for styled columns. Each entry is `{ value, color, label? }`. Drives styled cell backgrounds, the legend and PDF cell fills (PDF fills require HEX colours; other CSS colours render plain in the PDF). The text colour is derived automatically (black or white, whichever contrasts best with `color`). It also backs the map: a value the zone layer's `classMapping` does not cover is coloured from here. Use the value `null` for zones/cells without a value — that one entry colours both the nodata cells in the table and the nodata zones on the map (the zone layer's `classMapping` may define `"null"` instead)|array|
+|exportTitle|Optional title used for exports. Defaults to the tool title/alias|string|
+|exportFileName|Optional file-name prefix for exports. Defaults to the tool title/alias|string|
+|pdfFooterText|Optional footer text drawn on exported PDFs|string|
+|pdfLogo|Optional left logo image path for exported PDFs|string|
+
+```json
+{
+	"id": "zonalStatistics",
+	"enabled": true,
+	"settings": {
+		"alias": "Labelpaspoort",
+		"zoneLayerId": "999a",
+		"zoneCodeAttribute": "Pc6",
+		"exportTitle": "Klimaatlabels",
+		"exportFileName": "Klimaatlabels",
+		"pdfFooterText": "Provincie Zeeland - Klimaatlabels",
+		"pdfLogo": "/images/Zeeland_logo.png",
+		"columns": [
+			{ "key": "huidig", "attribute": "label", "label": "Huidig", "tooltipAttribute": "category", "styled": true },
+			{ "key": "ambitie", "attribute": "ambitie_label", "label": "Ambitie", "tooltipAttribute": "ambitie_category", "styled": true, "hideInTable": true},
+			{ "attribute": "Shape_area", "label": "Oppervlakte (m²)", "hideInTable": true, "hideInImageExport": true, "decimals": 0 }
+		],
+		"valueStyles": [
+			{ "value": "A", "color": "#44ce1b" },
+			{ "value": "B", "color": "#bbdb44" },
+			{ "value": "C", "color": "#f7e379" },
+			{ "value": "D", "color": "#f2a134" },
+			{ "value": "E", "color": "#e51f1f" },
+			{ "value": "null", "label": "Geen data", "color": "#d6d4d4" }
+		],
+		"layers": [
+			{ "id": "heat", "title": "Heat", "groupId": "climate" },
+			{ "id": "drought", "title": "Drought", "groupId": "climate", "columns": { "ambitie": { "attribute": "label_ca", "tooltipAttribute": "category_ca" } } }
+		]
+	}
+}
+```
+
+### Keeping the layer manager light
+
+Because a data layer is only an attribute join, it does not have to be a GeoJSON layer in the viewer's
+`layers`. A configuration that offers the same dataset under a dozen themes should therefore define
+**one** GeoJSON layer as `zoneLayerId` (the geometry the tool paints on) and publish the themes to the
+layer manager as server-rendered `wms` layers with a per-theme `settings.styles`. The tool's
+`settings.layers` entries then carry their own `title`/`groupId` and read their attributes from the zone
+layer's dataset. That keeps a single vector download in the session no matter how many themes are
+offered, instead of one multi-megabyte GeoJSON (and a full copy of its geometry) per theme the user
+switches on. See `static/example.config.json` for a worked example.
+
+### Matching differently named source columns
+
+Source datasets do not always use the same attribute names for the same logical
+column — one may call the ambition label `ambitie_label`, another `label_ca`.
+Give the column a stable `key` and let the deviating layer override the source
+attribute name it uses for that key:
+
+```json
+"columns": [
+	{ "key": "ambitie", "attribute": "ambitie_label", "label": "Ambitie", "tooltipAttribute": "ambitie_category" }
+],
+"layers": [
+	{ "id": "999a" },
+	{ "id": "999c", "columns": { "ambitie": { "attribute": "label_ca" } } }
+]
+```
+
+Both layers then fill the same **Ambitie** column. Notes:
+
+- Layers without a `columns` override keep using the column's `attribute`, so existing configs need no change.
+- `attribute` and `tooltipAttribute` are overridden independently; omitting one keeps the column's default.
+- `{ "ambitie": "label_ca" }` is accepted as shorthand for overriding only the value attribute.
+- The override also applies to the shared colour scheme: the zone layer's `classMapping` is looked up on each layer's *own* name for the class column, so a layer that names it differently still gets coloured instead of rendering as bare outlines.
+
+The panel lists the configured data layers as a flat set of cards, in config order. Above them a header row shows how many layers are in the table (`N / M`) and two icon buttons add every configured layer to the table at once or empty the table again.
+
+
 
 #### language
 

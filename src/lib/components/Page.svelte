@@ -1,41 +1,42 @@
 <script lang="ts">
-	import { app } from "$lib/app/app";
-	import { setContext } from "svelte";
-	import { get, writable } from "svelte/store";
-
-	import { _, dictionary } from "svelte-i18n";
-	import HeaderUtilityGeocoder from "$lib/components/map-cesium/Header/HeaderUtilityGeocoder/HeaderUtilityGeocoder.svelte";
-	import MapToolCesiumMeasure from "$lib/components/map-cesium/MapToolCesiumMeasure/MapToolCesiumMeasure.svelte";
-	import MapToolCesiumControls from "$lib/components/map-cesium/MapToolCesiumControls/MapToolCesiumControls.svelte";
-	import MapToolStories from "$lib/components/map-cesium/MapToolStories/MapToolStories.svelte";
-	import MapToolProjects from "./map-cesium/MapToolProjects/MapToolProjects.svelte";
-	import TostiStyle from "$lib/components/ui/components/TostiStyle/TostiStyle.svelte";
-	import { light } from "$lib/components/ui/style/themes";
-	import Header from "$lib/components/ui/components/Header/Header.svelte";
-	import MapToolMenu from "$lib/components/ui/components/MapToolMenu/MapToolMenu.svelte";
-	import MapToolLayerLibrary from "$lib/components/ui/components/MapTools/MapToolLayerLibrary/MapToolLayerLibrary.svelte";
-	import MapToolLayerManager from "$lib/components/ui/components/MapTools/MapToolLayerManager/MapToolLayerManager.svelte";
-	import MapToolFeatureInfo from "$lib/components/ui/components/MapTools/MapToolFeatureInfo/MapToolFeatureInfo.svelte";
-	import MapToolBookmark from "$lib/components/ui/components/MapTools/MapToolBookmarks/MapToolBookmarks.svelte";
-	import MapControls from "$lib/components/ui/components/MapControls/MapControls.svelte";
-	import MapToolFlooding from "./map-cesium/MapToolFlooding/MapToolFlooding.svelte";
-	import MapToolRainStress from "./map-cesium/MapToolRainStress/MapToolRainStress.svelte";	
-	import MapToolInfo from "$lib/components/ui/components/MapTools/MapToolInfo/MapToolInfo.svelte";
-	import NotificationView from "$lib/components/ui/components/Notifications/NotificationView.svelte";
-	import MapToolHelp from "$lib/components/ui/components/MapTools/MapToolHelp/MapToolHelp.svelte";
-	import Map from "$lib/components/Map.svelte";
-	import MapToolTheme from "$lib/components/Tools/Theme.svelte";
-	import Language from "$lib/components/Tools/Language.svelte";
-	import { Attributions } from "$lib/app/attributions";
-	import MapToolConfigSwitcher from "./ui/components/MapTools/MapToolConfigSwitcher/MapToolConfigSwitcher.svelte";
+	import { SvelteComponent } from "svelte";
+	import { writable } from "svelte/store";
+	import { _ } from "svelte-i18n";
 	import { LogoGithub } from "carbon-icons-svelte";
 	import { HeaderActionLink } from "carbon-components-svelte";
-	import POVMapControls from "./ui/components/MapControls/POVMapControls.svelte";
-	import HeaderUtilityModeSwitcher from "./map-cesium/Header/HeaderUtilityModeSwitcher/HeaderUtilityModeSwitcher.svelte";
-	import type { List } from "echarts";
-	import { OgcFeaturesLoaderCesiumDynamic } from "./map-cesium/module/providers/ogc-features-provider";
-	import { filter } from "@observablehq/plot";
-	import MapToolIsochrones from "$lib/components/ui/components/MapTools/MapToolIsochrones/MapToolIsochrones.svelte";
+
+	import { app } from "$lib/app/app";
+	import { light } from "$lib/styles/themes";
+
+	import Map from "./Map.svelte";
+
+	import Header from "./header/Header.svelte";
+	import HeaderUtilityGeocoder from "./header/HeaderUtilityGeocoder/HeaderUtilityGeocoder.svelte";
+	import HeaderUtilityModeSwitcher from "./header/HeaderUtilityModeSwitcher/HeaderUtilityModeSwitcher.svelte";
+	import Language from "./header/Language.svelte";
+
+	import MapControls from "./controls/MapControls.svelte";
+	import POVMapControls from "./controls/POVMapControls.svelte";
+	import NotificationView from "./notifications/NotificationView.svelte";
+	import CarbonTheme from "./theme/CarbonTheme.svelte";
+
+	import MapToolMenu from "./tools/MapToolMenu.svelte";
+	import MapToolFeatureInfo from "./tools/MapToolFeatureInfo/MapToolFeatureInfo.svelte";
+	import MapToolLayerLibrary from "./tools/MapToolLayerLibrary/MapToolLayerLibrary.svelte";
+	import MapToolLayerManager from "./tools/MapToolLayerManager/MapToolLayerManager.svelte";
+	import MapToolBookmark from "./tools/MapToolBookmarks/MapToolBookmarks.svelte";
+	import MapToolCesiumMeasure from "./tools/MapToolCesiumMeasure/MapToolCesiumMeasure.svelte";
+	import MapToolStories from "./tools/MapToolStories/MapToolStories.svelte";
+	import MapToolCesiumControls from "./tools/MapToolCesiumControls/MapToolCesiumControls.svelte";
+	import MapToolInfo from "./tools/MapToolInfo/MapToolInfo.svelte";
+	import MapToolHelp from "./tools/MapToolHelp/MapToolHelp.svelte";
+	import MapToolTheme from "./tools/MapToolTheme/MapToolTheme.svelte";
+	import MapToolProjects from "./tools/MapToolProjects/MapToolProjects.svelte";
+	import MapToolIsochrones from "./tools/MapToolIsochrones/MapToolIsochrones.svelte";
+	import MapToolConfigSwitcher from "./tools/MapToolConfigSwitcher/MapToolConfigSwitcher.svelte";
+	import MapToolFlooding from "./tools/MapToolFlooding/MapToolFlooding.svelte";
+	import MapToolRainStress from "./tools/MapToolRainStress/MapToolRainStress.svelte";
+	import MapToolZonalStatistics from "./tools/MapToolZonalStatistics/MapToolZonalStatistics.svelte";
 
 	const settings = writable<any>({});
 	const enabledTools = writable<Array<string>>(new Array<string>());
@@ -46,66 +47,68 @@
 	const userToolOrder: Record<string, number> = {};
 	const aliasDict: { [key: string]: string | undefined } = {};
 	const map = app.map;
-	$: layers = $map ? $map.layers : [];
-	$: library = $map ? $map.layerLibrary : undefined;
-	$: title = $settings.title ? $settings.title + ' - ' + $settings.subTitle : $_('general.loading')
-	
-	let orderedToolOrder:any = {};
-	
-	const orderedKeys = [
-		'layerLibrary',
-        'layerManager',
-        'flooding',
-		'rainStress',
-		'stories',
-        'projects',
-        'bookmarks',
-        'measure',
-		'isochrones',
-    ]; // Standard order of top left tools in toolmenu
+	$: title = $settings.title ? $settings.title + " - " + $settings.subTitle : $_("general.loading");
 
-	$: toolOrder = {
-        layerLibrary: MapToolLayerLibrary,
-        layerManager: MapToolLayerManager,
-        flooding: MapToolFlooding,
+	const orderedKeys = [
+		"layerLibrary",
+		"layerManager",
+		"flooding",
+		"rainStress",
+		"zonalStatistics",
+		"stories",
+		"projects",
+		"bookmarks",
+		"measure",
+		"isochrones"
+	]; // Standard order of top left tools in toolmenu
+
+	let toolOrder: Record<string, typeof SvelteComponent<any>> = {
+		layerLibrary: MapToolLayerLibrary,
+		layerManager: MapToolLayerManager,
+		flooding: MapToolFlooding,
 		rainStress: MapToolRainStress,
-        stories: MapToolStories,
-        projects: MapToolProjects,
+		stories: MapToolStories,
+		projects: MapToolProjects,
 		bookmarks: MapToolBookmark,
-        measure: MapToolCesiumMeasure,
+		measure: MapToolCesiumMeasure,
 		isochrones: MapToolIsochrones,
-    };
+		zonalStatistics: MapToolZonalStatistics
+	};
 
 	function toolProps(toolKey: string) {
-		if (toolKey === 'layerLibrary') {
-			return { };  
-		} else if (toolKey === 'layerManager') {
-			return { layers: $layers, library };
-		} else if (toolKey === 'flooding') {
-			return { };
-		} else if (toolKey === 'rainStress') {
-			return { };
-		} else if (toolKey === 'stories') {
-			return { };
-		} else if (toolKey === 'projects') {
-			return { };
-		} else if (toolKey === 'bookmarks') {
-			return { };
-		} else if (toolKey === 'measure') {
-			return { };
-		} else if (toolKey === 'isochrones') {
-			return { };
+		if (toolKey === "layerLibrary") {
+			return {};
+		} else if (toolKey === "layerManager") {
+			return { map: $map };
+		} else if (toolKey === "flooding") {
+			return {};
+		} else if (toolKey === "rainStress") {
+			return {};
+		} else if (toolKey === "stories") {
+			return {};
+		} else if (toolKey === "projects") {
+			return {};
+		} else if (toolKey === "bookmarks") {
+			return {};
+		} else if (toolKey === "measure") {
+			return {};
+		} else if (toolKey === "isochrones") {
+			return {};
+		} else if (toolKey === "zonalStatistics") {
+			return {};
 		}
 		return {};
 	}
 
 	map.subscribe((map) => {
 		if (map) {
-			map.on('reload', () => {
+			map.on("reload", () => {
 				mapVisible = false;
 				interfaceVisible = false;
-				setTimeout(() => {mapVisible = true}, 0);
-			})
+				setTimeout(() => {
+					mapVisible = true;
+				}, 0);
+			});
 			map.configLoaded.subscribe((loaded) => {
 				interfaceVisible = true;
 				if (loaded) {
@@ -114,12 +117,12 @@
 					}
 
 					for (const setting of map.toolSettings) {
-    						const alias = setting.settings ? setting.settings.alias : undefined;
-    						aliasDict[setting.id] = alias;
-									
+						const alias = setting.settings ? setting.settings.alias : undefined;
+						aliasDict[setting.id] = alias;
+
 						if (setting.settings && setting.settings.position) {
-							 userToolOrder[setting.id] = setting.settings.position;
-    					}	
+							userToolOrder[setting.id] = setting.settings.position;
+						}
 					}
 
 					toolOrder = createToolOrder(map.toolSettings);
@@ -133,7 +136,7 @@
 				}
 			});
 		}
-	})
+	});
 
 	function setEnabledMapTools(toolSettings: any) {
 		const tools = new Array<string>();
@@ -158,67 +161,78 @@
 	function createToolOrder(toolSettings: any) {
 		const enabledToolIds = new Set(
 			toolSettings
-				.filter((tool: { enabled: boolean; }) => tool.enabled)
-				.map((tool: { id: string; }) => tool.id)
-		); 
-
-		const filteredOrderedKeys = orderedKeys.filter(key => enabledToolIds.has(key)); 
-		
-		const filteredToolOrder = Object.fromEntries(
-			Object.entries(toolOrder)
-			.filter(([key]) => enabledToolIds.has(key))
+				.filter((tool: { enabled: boolean }) => tool.enabled)
+				.map((tool: { id: string }) => tool.id)
 		);
-					
+
+		const filteredOrderedKeys = orderedKeys.filter((key) => enabledToolIds.has(key));
+
+		const filteredToolOrder = Object.fromEntries(
+			Object.entries(toolOrder).filter(([key]) => enabledToolIds.has(key))
+		);
+
 		const sortedUserKeys = Object.entries(userToolOrder)
-			.map(([key, position]) => ({ key, position: position - 1})) // map config tool positions (0-based index)
+			.map(([key, position]) => ({ key, position: position - 1 })) // map config tool positions (0-based index)
 			.sort((a, b) => b.position - a.position); // sort config tool positions high to low
 
 		for (const { key, position } of sortedUserKeys) {
 			const index = filteredOrderedKeys.indexOf(key);
 			if (index > -1) {
 				filteredOrderedKeys.splice(index, 1); // delete tool in array
-			}	
+			}
 			filteredOrderedKeys.splice(Math.min(position, filteredOrderedKeys.length), 0, key); // reinsert tool based on config position into array
 		}
 
-		filteredOrderedKeys.forEach(key => {
+		const newToolOrder: Record<string, typeof SvelteComponent<any>> = {};
+		filteredOrderedKeys.forEach((key) => {
 			if (filteredToolOrder.hasOwnProperty(key)) {
-				orderedToolOrder[key] = filteredToolOrder[key];
+				newToolOrder[key] = filteredToolOrder[key];
 			}
 		});
-		
-		toolOrder = orderedToolOrder;
 
-		return toolOrder
+		toolOrder = newToolOrder;
+
+		return toolOrder;
 	}
-
-	setContext("page", {
-		app
-	})
-
 </script>
 
 <svelte:head>
 	<title>{title}</title>
-	<base href="{base}"> <!-- This is the base path for the app -->
+	<base href={base} />
+	<!-- This is the base path for the app -->
 </svelte:head>
 
-<TostiStyle style={light} />
+<CarbonTheme style={light} />
+
 <div class="main">
-	<Header logo={$settings.logo} logoMarginLeft={$settings.logoMarginLeft} logoMarginRight={$settings.logoMarginRight} company={$settings.title} platformName={$settings.subTitle}>
+	<Header
+		logo={$settings.logo}
+		logoMarginLeft={$settings.logoMarginLeft}
+		logoMarginRight={$settings.logoMarginRight}
+		company={$settings.title}
+		platformName={$settings.subTitle}
+		headerColor={$settings.colors?.["header-color"]}
+		titleColor={$settings.colors?.["title-color"]}
+		subTitleColor={$settings.colors?.["sub-title-color"]}
+	>
 		<div slot="headerUtilities">
 			<div class="header-utilities">
 				{#if $enabledTools.includes("geocoder")}
 					<HeaderUtilityGeocoder />
 				{/if}
-				{#if $enabledTools.includes("modeswitcher")}
-					<HeaderUtilityModeSwitcher />
+				{#if $enabledTools.includes("modeswitcher") && $map}
+					<HeaderUtilityModeSwitcher map={$map} />
 				{/if}
 				{#if $enabledTools.includes("language")}
 					<Language />
 				{/if}
 				{#if $enabledTools.includes("github")}
-					<HeaderActionLink title="Visit GitHub" icon={LogoGithub} href="https://github.com/leia-project" target="_blank"/>
+					<HeaderActionLink
+						title={$_("general.visitGithub")}
+						icon={LogoGithub}
+						href="https://github.com/leia-project"
+						target="_blank"
+					/>
 				{/if}
 			</div>
 		</div>
@@ -231,52 +245,57 @@
 				expandText={$_("tools.menu.expand")}
 				collapseText={$_("tools.menu.collapse")}
 			>
-				{#each Object.keys(toolOrder) as toolKey }
+				{#each Object.entries(toolOrder) as [toolKey, tool]}
 					{#if $enabledTools.includes(toolKey)}
 						<svelte:component
-							this={toolOrder[toolKey]}
-							label={aliasDict[toolKey] ?? $_(`tools.${toolKey}.label`)}
+							this={tool}
+							id={toolKey}
+							label={aliasDict[toolKey] ?? `tools.${toolKey}.label`}
 							{...toolProps(toolKey)}
 						/>
 					{/if}
 				{/each}
 
 				{#if $enabledTools.includes("theme")}
-					<MapToolTheme />
+					<MapToolTheme id="theme" label={`tools.layerTools.theme.label`} />
 				{/if}
 
 				{#if $enabledTools.includes("featureInfo")}
-					<MapToolFeatureInfo	/>
+					<MapToolFeatureInfo id="featureInfo" label={`tools.featureInfo.label`} />
 				{/if}
 
 				{#if $enabledTools.includes("info")}
-					<MapToolInfo />
+					<MapToolInfo
+						id="info"
+						label={`tools.info.label`}
+						txtViewerTitle={`tools.info.defaultTitle`}
+						txtViewerDescription={`tools.info.defaultDescription`}
+					/>
 				{/if}
 
 				{#if $enabledTools.includes("help")}
-					<MapToolHelp />
+					<MapToolHelp id="help" label={`tools.help.label`} />
 				{/if}
 
 				{#if $enabledTools.includes("cesium")}
-					<MapToolCesiumControls />
+					<MapToolCesiumControls id="cesium" label={`tools.cesium.label`} map={$map} />
 				{/if}
 
 				{#if $enabledTools.includes("config_switcher")}
-					<MapToolConfigSwitcher />
+					<MapToolConfigSwitcher id="config_switcher" label={`tools.config_switcher.label`} />
 				{/if}
 			</MapToolMenu>
 		{/if}
 
-		{#if mapVisible}
+		{#if mapVisible && $map}
 			<div class="map-body">
 				<div class="map-wrapper">
-						<Map />
-
+					<Map map={$map} />
 					{#if !$enabledTools.includes("flyCamera")}
-					<MapControls />												
+						<MapControls map={$map} />
 					{:else}
-					<POVMapControls />												
-					   {/if}
+						<POVMapControls map={$map} />
+					{/if}
 				</div>
 			</div>
 		{/if}
@@ -285,7 +304,6 @@
 </div>
 
 <style>
-
 	.main {
 		width: 100%;
 		height: 100%;
@@ -319,10 +337,7 @@
 		display: flex;
 		justify-content: right;
 		width: 100%;
+		min-width: 0;
+		gap: 0.25rem;
 	}
-
-	.logo_github {
-		color: white;
-	}
-
 </style>
