@@ -62,6 +62,7 @@
             "exportConfirm": "Exporteren",
             "cancel": "Annuleren",
             "placeholder": "Stel een vraag",
+            "examplesTitle": "Probeer bijvoorbeeld:",
             "send": "Verstuur vraag",
             "thinking": "Bezig met nadenken",
             "slow": "Het model denkt wat langer na…",

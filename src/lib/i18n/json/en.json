@@ -62,6 +62,7 @@
             "exportConfirm": "Export",
             "cancel": "Cancel",
             "placeholder": "Ask a question",
+            "examplesTitle": "Try for example:",
             "send": "Send question",
             "thinking": "Thinking",
             "slow": "The model is taking a little longer to think…",

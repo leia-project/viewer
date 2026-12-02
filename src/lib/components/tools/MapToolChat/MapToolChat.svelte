@@ -9,7 +9,7 @@
 
 	import ChatPanel from "./ChatPanel.svelte";
 	import GaiaLayersSection from "./GaiaLayers/GaiaLayersSection.svelte";
-	import { chatApiUrl, datasetsChanged } from "./chat-store";
+	import { chatApiUrl, chatExamplePrompts, datasetsChanged } from "./chat-store";
 	import { addGaiaLayers } from "./GaiaLayers/gaia-layers";
 	import { _ } from "svelte-i18n";
 
@@ -27,6 +27,7 @@
        so ChatPanel can read them from outside this component's tree. */
 	tool.settings.subscribe((settings) => {
 		chatApiUrl.set(settings?.apiUrl);
+		chatExamplePrompts.set(settings?.examplePrompts ?? []);
 	});
 
 	const layers = map.layers;

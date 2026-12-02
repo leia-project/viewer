@@ -2,6 +2,8 @@
 	import { setContext, tick } from "svelte";
 	import { _ } from "svelte-i18n";
 
+	import { chatExamplePrompts } from "./chat-store";
+
 	import type { Map } from "$lib/map-cesium/map";
 
 	import { createChatSession } from "./chat-session";
@@ -87,6 +89,23 @@
 		{/if}
 
 		<div bind:this={bodyEl} class="chat-panel__body">
+			<!-- Alleen in een leeg gesprek, en niet meer zodra er een vraag onderweg is: die
+			     staat pas in `$events` na het inloggen en ophalen van de lagen. -->
+			{#if $events.length === 0 && !$busy && $chatExamplePrompts.length !== 0}
+				<div class="examples">
+					<p class="examples__title">{$_("tools.chat.examplesTitle")}</p>
+					{#each $chatExamplePrompts as prompt}
+						<button
+							type="button"
+							class="examples__prompt"
+							on:click={() => session.ask(prompt)}
+						>
+							{prompt}
+						</button>
+					{/each}
+				</div>
+			{/if}
+
 			{#each $events as event, i}
 				<ChatEvent {event} {session} />
 				{#if targets[i]}
@@ -137,6 +156,38 @@
 		gap: 0.75rem;
 		font-size: 0.8125rem;
 		line-height: 1.4;
+	}
+
+	/* Voorbeeldvragen in een leeg gesprek: onderaan en rechts, waar je eigen vraag zou komen.
+	   Een rand in plaats van een gevulde bubbel, zodat ze niet lijken op een verstuurde vraag. */
+	.examples {
+		margin-top: auto;
+		align-self: stretch;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.5rem;
+	}
+
+	.examples__title {
+		color: var(--cds-text-02, #525252);
+		font-size: 0.75rem;
+	}
+
+	.examples__prompt {
+		max-width: 90%;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid var(--cds-interactive-01, #0f62fe);
+		background: var(--cds-field-01, #ffffff);
+		color: var(--cds-interactive-01, #0f62fe);
+		font: inherit;
+		text-align: left;
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+
+	.examples__prompt:hover {
+		background: var(--cds-highlight, #d0e2ff);
 	}
 
 	/* Drie puntjes die om de beurt oplichten, in een antwoordbubbel: het "denkwolkje". */
