@@ -15,11 +15,15 @@
     import TabIsochrones from "./Tabs/TabIsochrones.svelte";
     import TabZonalStatistics from "./Tabs/TabZonalStatistics.svelte";
 	import type { IDownloadButton } from "./download-button";
+    import { LIBRARY_HELP_ID, TOOL_HELP_IDS, type ToolHelpId } from "./help-topics";
     
 
     export let showOnStart: boolean = false;
+    /** Tool whose help tab is selected when the modal opens (e.g. from a tool header). */
+    export let initialToolId: string | undefined = undefined;
 
     interface ITabComponent {
+        id?: string;
         label: string;
         component: ComponentType;
         props?: Record<string, any>;
@@ -27,10 +31,17 @@
 
     // A tab that is only shown when its tool is enabled in the config.
     interface IToolTab {
-        id: string;
+        id: ToolHelpId;
         component: ComponentType;
         props?: Record<string, any>;
     }
+
+    const toolTabComponents: Record<ToolHelpId, ComponentType> = {
+        flooding: TabFlooding,
+        stories: TabStories,
+        isochrones: TabIsochrones,
+        zonalStatistics: TabZonalStatistics
+    };
 
 	const map = app.map;
     const base = process.env.APP_URL;
@@ -49,6 +60,11 @@
         }
         // Rebuild when the config arrives and when the language changes.
         unsubscribers.push(toolConfigs.subscribe(buildTabs), _.subscribe(buildTabs));
+
+        if (initialToolId) {
+            const index = get(tabs).findIndex((tab) => tab.id === initialToolId);
+            if (index >= 0) selectedTab = index;
+        }
     });
 
     onDestroy(() => unsubscribers.forEach((unsubscribe) => unsubscribe()));
@@ -59,22 +75,21 @@
         // The help texts name the tool as it appears in the menu: its `alias` when set, its own label otherwise.
         const toolTitle = (id: string): string => configs[id]?.settings?.alias || translate(`tools.${id}.label`);
 
-        const toolTabs: IToolTab[] = [
-            { id: "flooding", component: TabFlooding },
-            { id: "stories", component: TabStories, props: storyProps(configs) },
-            { id: "isochrones", component: TabIsochrones },
-            { id: "zonalStatistics", component: TabZonalStatistics }
-        ];
+        const toolTabs: IToolTab[] = TOOL_HELP_IDS.map((id) => ({
+            id,
+            component: toolTabComponents[id],
+            props: id === "stories" ? storyProps(configs) : undefined
+        }));
 
         tabs.set([
             { label: translate("tools.help.tabs.intro"), component: TabIntro, props: introProps(configs) },
             { label: translate("tools.help.tabs.movement"), component: TabMovement, props: { _, base } },
-            { label: toolTitle("layerLibrary"), component: TabLibrary, props: { _, base } },
+            { id: LIBRARY_HELP_ID, label: toolTitle(LIBRARY_HELP_ID), component: TabLibrary, props: { _, base } },
             ...toolTabs
                 .filter(({ id }) => configs[id]?.enabled === true)
                 .map(({ id, component, props }) => {
                     const label = toolTitle(id);
-                    return { label, component, props: { _, base, toolTitle: label, ...props } };
+                    return { id, label, component, props: { _, base, toolTitle: label, ...props } };
                 })
         ]);
     }

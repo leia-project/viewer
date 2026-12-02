@@ -19,7 +19,7 @@ export class LayerConfig {
     public attribution!: string;
     public metadata!: Array<{ key: string, value: string }>;
     public metadataUrl!: string;
-    public metadataLink: string;
+    public metadataLink!: string;
     public dateCreated!: string;
     public dateRevision!: string;
     public transparent: boolean = false;
@@ -27,7 +27,7 @@ export class LayerConfig {
     public opacity!: number;
     public settings!: any;
     public cameraPositionStore: Writable<CameraLocation | undefined> = writable<CameraLocation | undefined>(undefined);
-    public tags: Array<string>
+    public tags!: Array<string>;
 
     public added: Writable<boolean>;
 

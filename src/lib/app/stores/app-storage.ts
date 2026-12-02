@@ -19,9 +19,10 @@ class AppStorage {
 
     getValue<T>(path: string, init: T) {
         if (browser) {
-            if (localStorage.getItem(path)) {
+            const stored = localStorage.getItem(path);
+            if (stored) {
                 try {
-                    const value: T = JSON.parse(localStorage.getItem(path));
+                    const value: T = JSON.parse(stored);
                     return value;
                 } catch (error) {
                     console.error("Unable to parse local storage value");
@@ -34,7 +35,7 @@ class AppStorage {
     }
 
     _subscribeToWritable(writable: any, path: string) {
-        writable.subscribe(value => {
+        writable.subscribe((value: unknown) => {
             if (browser) {
                 const writeValue = JSON.stringify(value);
                 localStorage.setItem(path, writeValue);

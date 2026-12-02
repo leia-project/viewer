@@ -30,7 +30,11 @@
             "setLanguage": "Set language"
         },
         "geocoder": {
-            "search": "Search Location"
+            "search": "Search location",
+            "searching": "Searching…",
+            "noResults": "No locations found for “{query}”",
+            "noResultsHint": "Check the spelling, or search for an address, place or postcode.",
+            "error": "Location search is not available right now. Try again later."
         },
         "info": {
             "label": "Information",
@@ -43,6 +47,7 @@
             "title": "Digital-Twin Viewer",
             "close": "Close",
             "closeDontShowOnStart": "Close and don't show on startup",
+            "openToolHelp": "Help for {title}",
             "tabs": {
                 "intro": "Introduction",
                 "movement": "Movement"
@@ -162,10 +167,10 @@
             "info": "Info",
             "infoLibrary": "Add data to the map from the left side by opening a group/subgroup and enabling the checkbox, to see more information about the data click the title to open a detailed view if available.",
             "infoMyDataLibrary": "Create a custom data layer by clicking the Add button. After filling out the details, the custom layer can be added to the map.",
-            "searchPlaceholder": "Zoek Data",
-            "searchResults": "Search results",
-            "for": "for",
-            "searchNoResults": "No Results found for",
+            "searchPlaceholder": "Search data",
+            "searchResultsFor": "Search results for “{query}”",
+            "searchNoResults": "No layers found for “{query}”",
+            "filterNoResults": "No layers match the selected themes.",
             "layerNamePlaceholder": "Name of the layer...",
             "contentTypePlaceholder": "e.g. image/png or image/jpeg",
             "geojsonStylePlaceholder": "Parameter used for default styling",
@@ -176,8 +181,8 @@
             "urlNotFoundText": "URL was not found",
             "addCustomLayer": "Add Custom Layer",
             "deleteLayer": "Delete Layer",
-            "selectedThemes": "Selected Themes",
-            "filterByTheme": "Filter by Theme",
+            "selectedThemes": "Selected themes",
+            "filterByTheme": "Filter by theme",
             "enableClipping": "Enable Clipping",
             "clampToTerrain": "Clamp to Terrain",
             "styling": "Styling",
@@ -204,6 +209,9 @@
             "label": "Layer Manager",
             "baseLayers": "Background layers",
             "thematicLayers": "Thematic layers",
+            "noThematicLayers": "There are no thematic layers on the map yet.",
+            "noThematicLayersHint": "Add data from the {title} to see it here.",
+            "addLayers": "Add layers",
             "myLayers": "My layers",
             "dragDroppedLayers": "Drag and dropped layers",
             "opacity": "Opacity",

@@ -3,7 +3,7 @@
     import { get, writable } from "svelte/store";
     import { _ } from "svelte-i18n";
     import { Modal, Search, ContentSwitcher, Switch, InlineNotification, Button, MultiSelect, Tag } from "carbon-components-svelte";
- 	import { Add, TrashCan } from "carbon-icons-svelte";
+ 	import { Add, Help, TrashCan } from "carbon-icons-svelte";
     import fuzzysort from "fuzzysort";
 
     import type { LayerLibrary } from "$lib/map-core/layer-library";
@@ -23,6 +23,10 @@
     export let txtClose: string;
     export let library: LayerLibrary;
     export let useTags: Boolean;
+    /** Opens the library tab of the help modal; the help button is hidden when not set (help tool disabled). */
+    export let onHelp: (() => void) | undefined = undefined;
+
+    $: helpLabel = $_("tools.help.openToolHelp", { values: { title: txtTitle } });
 
     const groups = library.groups;
     const loadingConnectors = library.loadingConnectors;
@@ -239,7 +243,7 @@
 </script>
 
 <!-- Wrap in div with class libary for global css only applying to this specific modal-->
-<div class="library">
+<div class="library" class:has-help={!!onHelp}>
     <Modal
         size="lg"
         passiveModal
@@ -258,6 +262,15 @@
             removeFromView(e);
         }}
     >
+        <svelte:fragment slot="heading">
+            {txtTitle}
+            {#if onHelp}
+                <!-- Positioned next to Carbon's close button in the modal's top-right corner. -->
+                <button type="button" class="modal-help" aria-label={helpLabel} title={helpLabel} on:click={() => onHelp?.()}>
+                    <Help size={20} />
+                </button>
+            {/if}
+        </svelte:fragment>
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- prevent leaking click to the map -->
         <div
@@ -294,7 +307,7 @@
                             </div>
                         {/if}
                         {#if $searchString }
-                            <div class="heading-01">{$_("tools.layerLibrary.searchResults")} {$_("tools.layerLibrary.for")} {$searchString}</div>
+                            <div class="heading-01">{$_("tools.layerLibrary.searchResultsFor", { values: { query: $searchString } })}</div>
                         {/if}
                         {#if $searchString || $selectedTagIDs.length > 0 }
                             {#if searchResults.length > 0}
@@ -303,8 +316,10 @@
                                         <LibraryLayer {config} {library} />
                                     </div>
                                 {/each}
+                            {:else if $searchString}
+                                {$_("tools.layerLibrary.searchNoResults", { values: { query: $searchString } })}
                             {:else}
-                                {$_("tools.layerLibrary.searchNoResults")}: {$searchString}
+                                {$_("tools.layerLibrary.filterNoResults")}
                             {/if}
                         {:else}
                             <LayerConfigGroups {library} />
@@ -535,5 +550,38 @@
 
     :global(.library .bx--modal-scroll-content > *:last-child) {
         padding: 0;
+    }
+
+    /* Room for the help button next to the close button, so a long title cannot run under it. */
+    :global(.library.has-help .bx--modal-header) {
+        padding-right: 6rem;
+    }
+
+    /* Same box and states as Carbon's .bx--modal-close, placed directly left of it. */
+    .modal-help {
+        position: absolute;
+        z-index: 2;
+        top: 0;
+        right: 3rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 3rem;
+        height: 3rem;
+        padding: 0;
+        border: 2px solid transparent;
+        background-color: transparent;
+        color: var(--cds-icon-01, #161616);
+        cursor: pointer;
+        transition: background-color 110ms cubic-bezier(0.2, 0, 0.38, 0.9);
+    }
+
+    .modal-help:hover {
+        background-color: var(--cds-hover-ui, #e5e5e5);
+    }
+
+    .modal-help:focus {
+        border-color: var(--cds-focus, #0f62fe);
+        outline: none;
     }
 </style>

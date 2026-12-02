@@ -30,7 +30,11 @@
             "setLanguage": "Taal instellen"
         },
         "geocoder": {
-            "search": "Zoek Locatie"
+            "search": "Zoek Locatie",
+            "searching": "Zoeken…",
+            "noResults": "Geen locaties gevonden voor “{query}”",
+            "noResultsHint": "Controleer de spelling, of zoek op een adres, plaats of postcode.",
+            "error": "Locatie zoeken is op dit moment niet beschikbaar. Probeer het later opnieuw."
         },
         "info": {
             "label": "Informatie",
@@ -43,6 +47,7 @@
             "title": "Digital-Twin Viewer",
             "close": "Sluiten",
             "closeDontShowOnStart": "Sluit en geef niet meer weer bij opstarten",
+            "openToolHelp": "Help bij {title}",
             "tabs": {
                 "intro": "Introductie",
                 "movement": "Beweging"
@@ -169,10 +174,10 @@
             "info": "Informatie",
             "infoLibrary": "Voeg data aan de kaart toe door aan de linkerkant een groep te openen en de checkbox voor de data aan te vinken, om meer informatie over de data te zien klik de titel aan om gedetailleerde informatie aan de rechterkant te tonen wanneer beschikbaar.",
             "infoMyDataLibrary": "Maak een eigen datalaag aan door op de knop Toevoegen te klikken. Na het invullen van de gegevens kan de datalaag aan de kaart worden toegevoegd.",
-            "searchPlaceholder": "Zoek Data",
-            "searchResults": "Zoekresultaten",
-            "for": "voor",
-            "searchNoResults": "Geen resultaten voor",
+            "searchPlaceholder": "Zoek data",
+            "searchResultsFor": "Zoekresultaten voor “{query}”",
+            "searchNoResults": "Geen lagen gevonden voor “{query}”",
+            "filterNoResults": "Geen lagen gevonden voor de geselecteerde thema's.",
             "layerNamePlaceholder": "Naam van de laag...",
             "contentTypePlaceholder": "bijv. image/png of image/jpeg",
             "geojsonStylePlaceholder": "Parameter voor standaardstijl",
@@ -211,6 +216,9 @@
             "label": "Lagenbeheer",
             "baseLayers": "Achtergrondlagen",
             "thematicLayers": "Thematische lagen",
+            "noThematicLayers": "Er staan nog geen thematische lagen op de kaart.",
+            "noThematicLayersHint": "Voeg data toe vanuit de {title} om die hier te zien.",
+            "addLayers": "Lagen toevoegen",
             "myLayers": "Mijn lagen",
             "dragDroppedLayers": "Drag and dropped lagen",
             "opacity": "Transparantie",

@@ -1,7 +1,7 @@
 <script lang="ts">
     import { getContext, onDestroy } from "svelte";
     import { get } from "svelte/store";
-    import type { Unsubscriber } from "svelte/store";
+    import type { Readable, Unsubscriber } from "svelte/store";
     import { _ } from "svelte-i18n";
 	import { Folder } from "carbon-icons-svelte";
 
@@ -15,8 +15,9 @@
 
     import MapToolLibraryView from "./MapToolLayerLibraryView.svelte";
     import { MapToolMenuOption } from "../MapToolMenuOption";
+    import { HELP_TOOL_ID, LIBRARY_HELP_ID } from "../MapToolHelp/help-topics";
 
-    const { registerTool, getMapContainer, map } = getContext<any>("mapTools");
+    const { registerTool, getMapContainer, map, tools, openTool } = getContext<any>("mapTools");
     const localStorageLocation = "library.customLayers";
 
     export let id: string;
@@ -169,13 +170,16 @@
             view.$destroy();
         }
 
+        const helpAvailable = get(tools as Readable<Array<MapToolMenuOption>>).some((t) => t.id === HELP_TOOL_ID);
+
         view = new MapToolLibraryView({
             target: container,
             props: {
                 txtTitle: $_(label),
                 txtClose: $_("tools.layerLibrary.close"),
                 library: library,
-                useTags: useTags
+                useTags: useTags,
+                onHelp: helpAvailable ? () => openTool(HELP_TOOL_ID, { helpToolId: LIBRARY_HELP_ID }) : undefined
             }
         });
 

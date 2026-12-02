@@ -6,6 +6,7 @@
 	import { setupLocalization } from '$lib/i18n/localization';
 	import '../routes/app.css';	
 
+	// svelte-ignore unused-export-let
 	export let params: Record<string, string> = {};
 
 	app.init();
