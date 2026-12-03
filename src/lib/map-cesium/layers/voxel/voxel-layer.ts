@@ -26,7 +26,13 @@ import {
 import { VoxelClipSlider } from "./voxel-clip-slider";
 import { VoxelCrossSection } from "./cross-section/voxel-cross-section";
 import type { Vertex } from "./cross-section/line";
-import { type CellGrid, curtainExtent, curtainShaderParts, curtainTip, leafCellGrid } from "./cross-section/curtain-shader";
+import {
+	type CellGrid,
+	curtainExtent,
+	curtainShaderParts,
+	curtainTip,
+	leafCellGrid
+} from "./cross-section/curtain-shader";
 import { buildCategoricalShader, opacityToAlpha, packHiddenMask } from "./voxel-shader";
 
 import LayerControlVoxel from "$lib/components/layer-controls/LayerControlVoxel/LayerControlVoxel.svelte";
@@ -51,6 +57,10 @@ const DEFAULT_CLIP_RANGE: ClipRange = { x: [0, 1], y: [0, 1], z: [0, 1] };
 
 /** Default cross-section curtain thickness in metres, two GeoTOP cells */
 export const DEFAULT_CURTAIN_THICKNESS = 200;
+
+/** Screen space error while there is a curtain: a quarter of Cesium's default
+ * of 4, so the finest tiles load from about four times as far. */
+const CURTAIN_SCREEN_SPACE_ERROR = 1;
 
 export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 	public selectedProperty: Writable<string>;
@@ -345,6 +355,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			}
 
 			this.source = primitive;
+			const baseScreenSpaceError = primitive.screenSpaceError;
 
 			// Opt-in, so existing configs keep their UI
 			if (this.settings.crossSection) {
@@ -353,7 +364,13 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 				// The line has no fixed length, so it is baked into the GLSL: a new
 				// line recompiles once.
 				this.unsubscribers.push(
-					this.crossSection.committed.subscribe(() => {
+					this.crossSection.committed.subscribe((line) => {
+						// Finer tiles from further out while there is a curtain, so it
+						// shows the data's own cells rather than a coarser level's.
+						primitive.screenSpaceError =
+							line && line.length > 1
+								? Math.min(baseScreenSpaceError, CURTAIN_SCREEN_SPACE_ERROR)
+								: baseScreenSpaceError;
 						this.rebuildShader();
 						this.applyClipping();
 						this.placeDepthScale();

@@ -26,6 +26,7 @@
 	$: properties = layer.resolvedProperties;
 	$: hiddenValues = layer.hiddenValues;
 	$: clipping = layer.clipping;
+	$: visible = layer.visible;
 	$: shading = layer.shading;
 	$: crossSection = layer.crossSection;
 	$: lineMode = crossSection?.mode;
@@ -154,8 +155,12 @@
 			<div class="cross-section">
 				<div class="label-01 label">{$_("tools.voxel.crossSection")}</div>
 
+				{#if !$visible}
+					<p class="hint">{$_("tools.voxel.hiddenHint")}</p>
+				{/if}
+
 				{#if $lineMode === "empty"}
-					<Button kind="ghost" size="small" on:click={() => crossSection?.draw()}>
+					<Button kind="ghost" size="small" disabled={!$visible} on:click={() => crossSection?.draw()}>
 						{$_("tools.voxel.drawLine")}
 					</Button>
 				{:else if $lineMode === "drawing"}
@@ -178,7 +183,7 @@
 								{$_("tools.voxel.finishEditing")}
 							</Button>
 						{:else}
-							<Button kind="ghost" size="small" on:click={() => crossSection?.edit()}>
+							<Button kind="ghost" size="small" disabled={!$visible} on:click={() => crossSection?.edit()}>
 								{$_("tools.voxel.editLine")}
 							</Button>
 						{/if}

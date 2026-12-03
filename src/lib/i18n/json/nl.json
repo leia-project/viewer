@@ -282,6 +282,7 @@
             "terrainHint": "Zet terrein aan om de voxels op de juiste hoogte te zien t.o.v. maaiveld",
             "crossSection": "Dwarsdoorsnede",
             "drawLine": "Teken doorsnedelijn",
+            "hiddenHint": "Zet de laag aan om een doorsnede te tekenen.",
             "drawHint": "Klik om punten toe te voegen, dubbelklik of druk Enter om af te ronden. Esc annuleert.",
             "finishLine": "Lijn afronden",
             "cancelLine": "Annuleren",

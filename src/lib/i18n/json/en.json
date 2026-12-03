@@ -275,6 +275,7 @@
             "terrainHint": "Turn on terrain to see the voxels at the correct height relative to the ground",
             "crossSection": "Cross-section",
             "drawLine": "Draw cross-section line",
+            "hiddenHint": "Turn the layer on to draw a cross-section.",
             "drawHint": "Click to add points, double-click or press Enter to finish. Esc cancels.",
             "finishLine": "Finish line",
             "cancelLine": "Cancel",

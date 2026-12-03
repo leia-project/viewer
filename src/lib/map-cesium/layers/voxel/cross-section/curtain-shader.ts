@@ -7,12 +7,12 @@ export type CellGrid = { lon0: number; lat0: number; dLon: number; dLat: number 
 /** A line vertex, in degrees. */
 export type LonLat = { lon: number; lat: number };
 
-/** Longitude/latitude box in radians. */
-export type Extent = { west: number; south: number; east: number; north: number };
+const { radii } = Cesium.Ellipsoid.WGS84;
 
-/** Metres per radian. One radius for longitude and latitude is within 0.7%
- *  of the ellipsoid's, plenty for a curtain hundreds of metres wide. */
-const EARTH_RADIUS = 6371000;
+/** Metres per radian: the ellipsoid's mean radius, (2a + b) / 3. One radius
+ *  for longitude and latitude is within 0.7% of the ellipsoid's, plenty for a
+ *  curtain hundreds of metres wide. */
+const EARTH_RADIUS = (2 * radii.x + radii.z) / 3;
 
 /**
  * The leaf cells of an ellipsoid (region) tileset: the octree halves every
@@ -42,7 +42,7 @@ export function leafCellGrid(provider: Cesium.Cesium3DTilesVoxelProvider): CellG
  * the full depth (and the subsurface exaggeration, which stretches along the
  * vertical, doesn't change it). Everything is measured in longitude/latitude,
  * where the line's segments are straight. CustomShader has no array
- * uniforms, so the segments are baked in. Returns a file-scope `helper` and
+ * uniforms, so the vertices are baked in as a constant array. Returns a file-scope `helper` and
  * a per-fragment `guard`; both empty without a line.
  *
  * With a cell grid the distance is taken from the centre of the cell a
@@ -70,17 +70,9 @@ export function curtainShaderParts(
 
 	const glslFloat = (n: number) => n.toPrecision(12);
 	const glslVec2 = (x: number, y: number) => `vec2(${glslFloat(x)}, ${glslFloat(y)})`;
-	const glslLonLat = (v: LonLat) => glslVec2(Cesium.Math.toRadians(v.lon), Cesium.Math.toRadians(v.lat));
-	const segments = line
-		.slice(0, -1)
-		.map(
-			(start, i) =>
-				`nearest = min(nearest, curtainDistance(sampleLonLat, ${glslLonLat(start)}, ${glslLonLat(line[i + 1])}, metresPerRadian));`
-		)
-		.join("\n\t\t\t\t\t");
-
-	const { radii } = Cesium.Ellipsoid.WGS84;
-	const eccentricitySquared = glslFloat(1 - (radii.z * radii.z) / (radii.x * radii.x));
+	const vertices = line
+		.map((v) => glslVec2(Cesium.Math.toRadians(v.lon), Cesium.Math.toRadians(v.lat)))
+		.join(", ");
 
 	const cellCentre = grid
 		? `
@@ -116,6 +108,11 @@ export function curtainShaderParts(
 	//                 (  o---------------o  )
 	//                  '-------------------'
 	const helper = `
+				const int CURTAIN_VERTEX_COUNT = ${line.length};
+				const vec2 CURTAIN_LINE[CURTAIN_VERTEX_COUNT] = vec2[](${vertices});
+				const float EQUATORIAL_RADIUS = ${glslFloat(radii.x)};
+				const float ECCENTRICITY_SQUARED = ${glslFloat(1 - (radii.z * radii.z) / (radii.x * radii.x))};
+
 				float curtainDistance(vec2 sampleLonLat, vec2 start, vec2 end, vec2 metresPerRadian) {
 					vec2 segment = (end - start) * metresPerRadian;
 					vec2 toSample = (sampleLonLat - start) * metresPerRadian;
@@ -129,10 +126,10 @@ export function curtainShaderParts(
 				// step corrects it for the height.
 				vec2 curtainLonLat(vec3 positionWC) {
 					float p = length(positionWC.xy);
-					float lat = atan(positionWC.z, p * (1.0 - ${eccentricitySquared}));
-					float primeVerticalRadius = ${glslFloat(radii.x)} / sqrt(1.0 - ${eccentricitySquared} * sin(lat) * sin(lat));
+					float lat = atan(positionWC.z, p * (1.0 - ECCENTRICITY_SQUARED));
+					float primeVerticalRadius = EQUATORIAL_RADIUS / sqrt(1.0 - ECCENTRICITY_SQUARED * sin(lat) * sin(lat));
 					float height = p / cos(lat) - primeVerticalRadius;
-					lat = atan(positionWC.z, p * (1.0 - ${eccentricitySquared} * primeVerticalRadius / (primeVerticalRadius + height)));
+					lat = atan(positionWC.z, p * (1.0 - ECCENTRICITY_SQUARED * primeVerticalRadius / (primeVerticalRadius + height)));
 
 					return vec2(atan(positionWC.y, positionWC.x), lat);
 				}${cellCentre}`;
@@ -155,10 +152,14 @@ export function curtainShaderParts(
 					vec3 cellMidEC = entryEC + normalize(entryEC) * (0.5 * fsInput.voxel.travelDistance);
 					vec2 sampleLonLat = curtainLonLat((czm_inverseView * vec4(cellMidEC, 1.0)).xyz);
 					${grid ? "sampleLonLat = curtainCellCentre(sampleLonLat);" : ""}
+
 					// A radian of longitude shrinks towards the poles.
 					vec2 metresPerRadian = ${glslFloat(EARTH_RADIUS)} * vec2(cos(sampleLonLat.y), 1.0);
 					float nearest = 1e20;
-					${segments}
+					for (int i = 0; i < CURTAIN_VERTEX_COUNT - 1; i++) {
+						nearest = min(nearest, curtainDistance(sampleLonLat, CURTAIN_LINE[i], CURTAIN_LINE[i + 1], metresPerRadian));
+					}
+
 					if (nearest > u_curtainHalfWidth) {
 					  material.alpha = 0.0;
 						return;
@@ -178,7 +179,7 @@ export function curtainExtent(
 	line: ReadonlyArray<LonLat> | undefined,
 	halfWidth: number,
 	grid: CellGrid
-): Extent | null {
+): Cesium.Rectangle | null {
 	if (!line || line.length < 2) {
 		return null;
 	}
@@ -193,12 +194,12 @@ export function curtainExtent(
 	const widestLat = Math.max(Math.abs(south), Math.abs(north)) + latMargin;
 	const lonMargin = halfWidth / (EARTH_RADIUS * Math.cos(widestLat)) + grid.dLon;
 
-	return {
-		west: Math.min(...lons) - lonMargin,
-		south: south - latMargin,
-		east: Math.max(...lons) + lonMargin,
-		north: north + latMargin
-	};
+	return new Cesium.Rectangle(
+		Math.min(...lons) - lonMargin,
+		south - latMargin,
+		Math.max(...lons) + lonMargin,
+		north + latMargin
+	);
 }
 
 /**

@@ -273,6 +273,7 @@
             "terrainHint": "Activez le terrain pour voir les voxels à la bonne hauteur par rapport au sol",
             "crossSection": "Coupe transversale",
             "drawLine": "Tracer la ligne de coupe",
+            "hiddenHint": "Activez la couche pour dessiner une coupe.",
             "drawHint": "Cliquez pour ajouter des points, double-cliquez ou appuyez sur Entrée pour terminer. Échap annule.",
             "finishLine": "Terminer la ligne",
             "cancelLine": "Annuler",
