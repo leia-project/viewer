@@ -2,6 +2,7 @@ import { writable, type Writable, get, type Unsubscriber } from "svelte/store";
 import * as Cesium from "cesium";
 import type { Map } from "$lib/map-cesium/map";
 import type { VoxelLayer } from "./voxel-layer";
+import { heightLabelOptions } from "$lib/map-cesium/height-label-style";
 
 const EARTH_RADIUS = Cesium.Ellipsoid.WGS84.maximumRadius; // meter
 
@@ -166,11 +167,7 @@ export class VoxelClipSlider {
 					() => this.layer.datumLabelAt(get(this.layer.clipping).z[1]) ?? "",
 					false
 				),
-				font: "14px sans-serif",
-				fillColor: Cesium.Color.WHITE,
-				outlineColor: Cesium.Color.BLACK,
-				outlineWidth: 2,
-				style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+				...heightLabelOptions(get(this.map.options.heightLabelStyle)),
 				verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
 				pixelOffset: new Cesium.Cartesian2(0, -4),
 				// Keep it readable when the camera looks at the plane from inside the volume
