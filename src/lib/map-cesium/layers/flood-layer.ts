@@ -9,6 +9,7 @@ import { CesiumLayer } from "./cesium-layer";
 import { getCameraPositionFromBoundingSphere } from "../utils/layer-utils";
 import type { Breach } from "$lib/components/tools/MapToolFlooding/layer-controller";
 import LayerControlFlood from "$lib/components/layer-controls/LayerControlFlood/LayerControlFlood.svelte";
+import type { Region } from "$lib/components/tools/MapToolRainStress/layer-controller";
 
 
 interface FloodLayerContents {
@@ -650,6 +651,28 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 			this.loaded.set(true);
 			this.addToMap();
 		} catch(e) {
+			this.error.set(true);
+		} 
+		this.map.refresh();
+	}
+
+	public async loadRainfallScenario(region: Region, scenario: string): Promise<void> {
+		this.loaded.set(false);
+		this.error.set(false);
+		try {
+			this.clear();
+			const endpoint = `uurbeelden_${scenario}mm/${region.properties.naam}_${scenario}`;
+			await this.source.load(endpoint);
+			if (this.source.contents) {
+				const { ne, sw } = this.source.contents;
+				const rectangle = Cesium.Rectangle.fromDegrees(sw[0], sw[1], ne[0], ne[1]);
+				this.boundingSphere = Cesium.BoundingSphere.fromRectangle3D(rectangle);
+				this.config.cameraPosition = getCameraPositionFromBoundingSphere(this.boundingSphere, get(this.map.options.use3DMode));
+			}
+			this.loaded.set(true);
+			this.addToMap();
+		} catch(e) {
+			console.error(`Could not load rainfall scenario '${scenario}' for region '${region.properties.naam}'`, e);
 			this.error.set(true);
 		} 
 		this.map.refresh();
