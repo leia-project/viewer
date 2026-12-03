@@ -67,6 +67,32 @@ With the static build there are 2 ways to load a configuration.
 
 An example config is stored in `./static/example.config.json`.
 
+### Local rainfall scenarios
+
+The `rainStress` tool loads scenarios from `settings.scenariosBaseUrl`, which must
+end with `/`. For local data, set it to `http://localhost:8000/` in the active
+configuration and serve the directory containing the `uurbeelden_200mm` and
+`uurbeelden_300mm` folders with a CORS-enabled HTTP server.
+
+The expected structure is:
+
+```text
+uurbeelden_200mm/
+  Schouwen-Duiveland_200/
+    layer.json
+    ... terrain and flood images referenced by layer.json
+uurbeelden_300mm/
+  Schouwen-Duiveland_300/
+    layer.json
+    ... terrain and flood images referenced by layer.json
+```
+
+Folder names must match the region's `naam` and the selected rainfall amount.
+Start the server from the parent directory, not from inside `uurbeelden_200mm`.
+For example, if `pythonserver.py` is in `uurbeelden_200mm`, run
+`python .\uurbeelden_200mm\pythonserver.py` from that parent directory.
+Reload the viewer after changing the configuration.
+
 ### Viewer configuration ("viewer: {}")
 
 Base configuration for the viewer such as start position, UI colors.
@@ -412,7 +438,6 @@ LayerSettings
 |themes|List of type theme, themes can be used to style features in 3D Tiles||Array<[Theme](#themes-for-3d-tiles)>|
 |filter|Filter to apply to the 3D Tiles layer.||[3D Tiles Filter](#filtering-3d-tiles)|
 |subsurface|Mark the tileset as a subsurface dataset so it follows the subsurface exaggeration slider, see [Subsurface layers](#subsurface-layers)|false|boolean|
-|exaggerationPivot|Ellipsoidal height in meters the subsurface exaggeration stretches away from, see [Subsurface layers](#subsurface-layers)|44 (roughly NAP 0 m)|number|
 |depthScale|Metadata property names for the click depth scale of a subsurface tileset, see [Column depth scale](#column-depth-scale)|`{ "id": "bro_id", "top": "top_nap", "bottom": "bottom_nap" }`|object|
 
 ```json
@@ -518,10 +543,10 @@ Datasets below ground level (voxel models, boreholes, CPTs) are usually only a f
 
 A layer takes part in subsurface exaggeration when its settings contain `"subsurface": true`. The default differs per type:
 
-- `3dtiles-voxel` is subsurface by default. Set `"subsurface": false` for above-surface voxel data, which then renders at true scale, without the NAP depth scale, and ignores the subsurface slider.
+- `3dtiles-voxel` is subsurface by default. Set `"subsurface": false` for above-surface voxel data, which then renders at true scale, without a depth scale, and ignores the subsurface slider.
 - `3dtiles` is a regular tileset by default. With the flag it is rendered unlit, without shadows, and stretched by a custom shader. Clicking a feature draws a [column depth scale](#column-depth-scale) when the tileset carries interval metadata.
 
-The pivot is set per layer with `exaggerationPivot`, an ellipsoidal height in meters. It defaults to 44 m, roughly NAP 0 m in the Netherlands (the geoid separation varies by a few meters across the country; the column depth scale corrects for this per column). Give every subsurface layer the same pivot, otherwise equal depths no longer line up across layers. The initial factor can be set with `subsurfaceExaggeration` in the [cesium tool settings](#cesium).
+All subsurface layers stretch away from the same pivot: 0 of the project's vertical datum, set with `verticalDatum` in the [cesium tool settings](#cesium). Sharing one pivot keeps equal depths at equal heights across layers. The datum's `offset` is the ellipsoidal height of its 0, i.e. the geoid separation of the project area, and depth labels read in its `name`. Set it for your project area: the pivot and all depth scales depend on it, and the offset should match how the datasets' heights were converted from the datum. One offset per project is accurate as long as the geoid separation barely varies across the project area. The scene-wide `verticalExaggeration` applies on top of the subsurface exaggeration, and depth scales and the voxel slice plane follow both. The initial factor can be set with `subsurfaceExaggeration` in the [cesium tool settings](#cesium).
 
 ```json
 {
@@ -544,10 +569,10 @@ The pivot is set per layer with `exaggerationPivot`, an ellipsoidal height in me
 
 ##### Column depth scale
 
-A subsurface 3D Tiles layer whose features are intervals of vertical columns (boreholes, cone penetration tests) gets a NAP depth scale when the user clicks an interval. This is a 3D Tiles feature only: the `custom` layer with `wells: "true"` draws monitoring wells as entities and is not affected. The scale spans the whole column: the highest top and lowest base of all intervals sharing the clicked feature's id, read from the tileset metadata. It stretches with the subsurface exaggeration slider like the column itself.
+A subsurface 3D Tiles layer whose features are intervals of vertical columns (boreholes, cone penetration tests) gets a depth scale in the configured vertical datum when the user clicks an interval. This is a 3D Tiles feature only: the `custom` layer with `wells: "true"` draws monitoring wells as entities and is not affected. The scale spans the whole column: the highest top and lowest base of all intervals sharing the clicked feature's id, read from the tileset metadata. It stretches with the subsurface exaggeration slider like the column itself.
 
 Requirements on the tileset:
-- Every interval must be its own pickable feature with an id, a top and a base in meters NAP, for example via `EXT_structural_metadata` or a batch table. The geometry itself is free: instanced cylinders, separate meshes or batched meshes with a feature ID attribute all work.
+- Every interval must be its own pickable feature with an id, a top and a base in meters of the configured vertical datum, for example via `EXT_structural_metadata` or a batch table. The geometry itself is free: instanced cylinders, separate meshes or batched meshes with a feature ID attribute all work.
 - All intervals of one column must be in the same tile, since the scale aggregates them from the clicked tile.
 - The property names are set with `settings.depthScale`. The defaults are those of the BRO tilesets (`bro_id`, `top_nap`, `bottom_nap`); a tileset without the id property never shows a scale.
 
@@ -622,20 +647,23 @@ Boreholes (BHR-GT) and cone penetration tests (CPT) from the Dutch [Basisregistr
 
 Renders a [3D Tiles voxel tileset](https://github.com/CesiumGS/3d-tiles/tree/main/extensions/3DTILES_content_voxels) with categorical properties (e.g. lithology, stratigraphy). The layer control lets the user switch property, hide individual categories and clip the volume along its x, y and z extent. Only categorical properties are supported: each property value is an 8-bit integer class index (0-255) that the legend maps to a label and a color, read from the tileset's metadata schema.
 
-Voxel data is often below ground (e.g. GeoTOP), but doesn't have to be: a voxel layer is treated as subsurface by default, set `"subsurface": false` for above-ground data. The subsurface display assumes the Netherlands: depths are shown relative to NAP, and the exaggeration pivot defaults to roughly NAP 0 m.
+Voxel data is often below ground (e.g. GeoTOP), but doesn't have to be: a voxel layer is treated as subsurface by default, set `"subsurface": false` for above-ground data. Depths are shown in the configured [vertical datum](#subsurface-layers), whose 0 is also the exaggeration pivot.
+
+Under *Slicing*, the West–East and South–North sliders read as a percentage of the volume's extent, the Bottom–Top slider in heights of the vertical datum (e.g. `-50.2m NAP – +39.8m NAP`), with the dataset's full extent below the track. Drag a slider's band to move the whole window. *Drag slice plane* adds a horizontal plane at the top cut that can be dragged up and down in the scene, labelled with its height in the datum. It is linked to the Bottom–Top slider and can be hidden or reset from the layer control.
+
+While a voxel layer is visible, FXAA is switched off regardless of the `fxaa` setting, as it slows voxel rendering down considerably. The `fxaa` setting applies again once no voxel layer is visible.
 
 |value|description|default|type|
 |-|-|-|-|
 |url|URL to tileset.json of the voxel tileset||string|
 |properties|Properties of the voxel data the user can switch between, as `{ "name": string, "label"?: string }`. `name` is the property name in the tileset, `label` the name shown in the layer control. At least one is required||Array<object>|
 |defaultProperty|Name of the property shown when the layer is added|First in `properties`|string|
-|subsurface|Whether the dataset is below the surface, so it follows the subsurface exaggeration slider and shows a NAP depth scale. Set to `false` for above-surface voxel data, see [Subsurface layers](#subsurface-layers)|true|boolean|
-|exaggerationPivot|Ellipsoidal height in meters the subsurface exaggeration stretches away from, see [Subsurface layers](#subsurface-layers)|44 (roughly NAP 0 m)|number|
+|subsurface|Whether the dataset is below the surface, so it follows the subsurface exaggeration slider and shows a depth scale. Set to `false` for above-surface voxel data, see [Subsurface layers](#subsurface-layers)|true|boolean|
 |screenSpaceError|Pixels of error before a tile is refined into its children. Higher draws coarser levels and renders faster. No effect on a tileset with a single tile|4 (Cesium default)|number|
 |shading|Per-face shading so the relief of the voxel surface is visible. Setting it (`true` or `false`) shows a shading toggle in the layer control, with this value as its initial state. Omit it to hide the toggle and render without shading||boolean|
 |crossSection|Shows a cross-section section in the layer control, where the user draws a line on the map to cut the voxels to a vertical curtain of whole cells along it, with an adjustable thickness. Click to add points, double-click or Enter to finish; a line holds at most 30 points|false|boolean|
 
-The layer needs a terrain provider: without terrain the globe surface sits on the ellipsoid, roughly 44 m below NAP, so the voxels appear to float above it.
+The layer needs a terrain provider: without terrain the globe surface sits on the ellipsoid, which can be tens of meters below the vertical datum, so the voxels appear to float above it.
 
 The legend comes from the tileset's [metadata schema](https://docs.ogc.org/cs/22-025r4/22-025r4.html#metadata-enum) (`schema` or `schemaUri` in tileset.json). Each property is a `SCALAR` `UINT8` that points at its enum with `extras.enumType`. As of now (2026), CesiumJS cannot render voxel properties of `"type": "ENUM"`. Each enum value is a class index with its `description` (or else its `name`) as label and an RGB color (0-255) in `extras.color`. The property's `noData` index is rendered fully transparent. Class indices without an enum value render grey, properties without an enum render entirely grey. Hiding a class from the layer control works for indices 0-30:
 
@@ -983,7 +1011,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 |showMouseCoordinates|Debug window in viewer to show coordinates for mouse position|false|boolean|
 |showCameraPosition|Debug window to show the current camera position, updates on move|false|boolean|
 |showLoadingWidget|Show a small bar on the bottom of the viewer showing the loading progress of layers|false|boolean|
-|fxaa|FXAA enabled|true|Boolean|
+|fxaa|FXAA enabled. Switched off while a [voxel layer](#layersettings-for-type-3dtiles-voxel) is visible|true|Boolean|
 |msaa|MSAA samples|1|number|
 |lighting|Enable lighting the globe with the scene's light source|true|boolean|
 |animate|Enable when displaying animated models else animations only update when the viewer refreshes it's view such as when panning/zooming|false|boolean|
@@ -1002,7 +1030,8 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 |globeOpacity|Opacity percentage of the globe|100|number|
 |verticalExaggeration|Vertical exaggeration of the whole scene (terrain and all 3D layers), see [Cesium's `Scene.verticalExaggeration`](https://cesium.com/learn/cesiumjs/ref-doc/Scene.html#verticalExaggeration)|1|number|
 |showVerticalExaggerationSlider|Show a slider for `verticalExaggeration` in the layer manager's background controls. Useful when subsurface objects sit on raised ground (e.g. boreholes on a dike crest) and should rise with the terrain|false|boolean|
-|subsurfaceExaggeration|Initial vertical exaggeration of [subsurface layers](#subsurface-layers), away from each layer's `exaggerationPivot`. The slider only appears when the config contains a subsurface layer|1|number|
+|subsurfaceExaggeration|Initial vertical exaggeration of [subsurface layers](#subsurface-layers), away from 0 of `verticalDatum`. The slider only appears when the config contains a subsurface layer|1|number|
+|verticalDatum|Vertical reference of the project as `{ "name": string, "offset": number }`. `name` is shown in depth labels (e.g. `-2.5m NAP`), `offset` is the ellipsoidal height in meters of the datum's 0, i.e. the geoid separation of the project area. Its 0 is also the pivot of the subsurface exaggeration, see [Subsurface layers](#subsurface-layers). A missing or invalid field falls back to the default's value, with a console warning when invalid|`{ "name": "NAP", "offset": 44.335 }`|object|
 |enableCollisionDetection|Prevent the camera from moving below the terrain/surface. Set to `true` to prevent going subsurface|false|boolean|
 |terrainProviders|Array of terrain providers, first in list is activated by default, leave out URL to create empty provider (see example below)|-|Terrain Provider|
 
@@ -1504,7 +1533,7 @@ Generic tool to inspect statistics per zone (e.g. per postcode area). The user c
 |-|-|-|
 |zoneLayerId|Id of the layer holding the clickable zone geometries. This is the only layer of the tool that is actually drawn: it is switched on while the tool is open and every data layer's values are painted onto it. Its `settings.classMapping` (keyed on its `settings.style` attribute) is applied to every data layer, so all layers in the tool share one colour scheme|string|
 |zoneCodeAttribute|Attribute on a zone feature that holds its code (e.g. a postcode). Defaults to `postcode`. Because the data layers are separate datasets joined on this code, codes are matched ignoring case and whitespace (`"4331 ab"` and `"4331AB"` are the same zone); values from `classMapping` are matched ignoring case too|string|
-|layers|Data layers selectable in the panel; each can be added to the table as a row. Each entry is `{ id, title?, groupId?, url?, metadataUrl?, opacity?, columns? }`. A data layer is an **attribute join** on `zoneCodeAttribute` and is drawn on the `zoneLayerId` geometry, so it does **not** need a layer of its own in `layers`: `id` is just a stable key, `title` is the card/row label, `groupId` groups the panel's cards (matching a `groups` entry), `url` is the GeoJSON the attributes are read from (defaults to the zone layer's dataset), `metadataUrl` adds a metadata link to the card, `opacity` (0-100, defaults to 80) is the fill opacity of this layer on the zone geometry, and `columns` overrides the source attribute names this layer reads for one or more columns (see below). When a layer with the same `id` *does* exist in `layers`, its title, group, url, metadata and opacity are used as fallbacks for whatever the entry omits (note that the opacity is then the *same* store as the map layer's, so the card's slider also moves that layer's opacity in the layer manager — set the entry's own `opacity` to keep them separate). The first entry is shown on the map and added to the table when the tool opens. A zone the layer has no feature for is left blank. Only the `zoneLayerId` layer is loaded on viewer start; each data layer's GeoJSON is read one at a time — the first time it is selected or added to the table — and when it shares the zone layer's dataset nothing is downloaded at all|array|
+|layers|Data layers selectable in the panel; each can be added to the table as a row. Each entry is `{ id, title?, groupId?, url?, metadataUrl?, opacity?, columns? }`. A data layer is an **attribute join** on `zoneCodeAttribute` and is drawn on the `zoneLayerId` geometry, so it does **not** need a layer of its own in `layers`: `id` is just a stable key, `title` is the card/row label, `groupId` groups the panel's cards (matching a `groups` entry), `url` is the GeoJSON the attributes are read from (defaults to the zone layer's dataset), `metadataUrl` adds a metadata link to the card, `opacity` (0-100, defaults to 80) is the fill opacity of this layer on the zone geometry, and `columns` overrides the source attribute names this layer reads for one or more columns (see below). When a layer with the same `id` *does* exist in `layers`, its title, group, url, metadata and opacity are used as fallbacks for whatever the entry omits (note that the opacity is then the *same* store as the map layer's, so the card's slider also moves that layer's opacity in the layer manager — set the entry's own `opacity` to keep them separate). If that same-`id` layer is a **WMS or WMTS** (it does not have to be in the layer manager), the entry is *display-only*: selecting its radio button switches that map layer on with its own (server-side) style instead of colouring the zones (adding it to the map for as long as the tool shows it, if needed), the zones stay clickable, and it has no **+** button and never gets a table row. Its card's opacity slider (or the entry's `opacity`) is applied to that layer while the tool shows it; the layer's own opacity is restored afterwards. When another layer is selected, the WMS stays visible until that layer's colours are drawn. The first entry is shown on the map and added to the table when the tool opens. A zone the layer has no feature for is left blank. Only the `zoneLayerId` layer is loaded on viewer start; each data layer's GeoJSON is read one at a time — the first time it is selected or added to the table — and when it shares the zone layer's dataset nothing is downloaded at all|array|
 |columns|Columns rendered per selected zone. Each entry is `{ key?, attribute, label?, hideInTable?, hideInImageExport?, decimals?, tooltipAttribute?, styled? }`. `attribute` is the *default* source attribute name and `key` is the stable id a layer's `columns` override refers to (defaults to `attribute`); `label` defaults to `attribute`; `hideInTable` hides the column in the interactive table; `hideInImageExport` hides the column in the image export; `decimals` (integer 0-20) rounds numeric values of that column to a fixed number of decimals in the table and in every export (omit it to show the raw value); `tooltipAttribute` adds a hover description (and a description column in the PDF and CSV exports, rendered inline in image exports); `styled: true` colours the cell using `valueStyles`|array|
 |valueStyles|Optional value-to-colour map for styled columns. Each entry is `{ value, color, label? }`. Drives styled cell backgrounds, the legend and PDF cell fills (PDF fills require HEX colours; other CSS colours render plain in the PDF). The text colour is derived automatically (black or white, whichever contrasts best with `color`). It also backs the map: a value the zone layer's `classMapping` does not cover is coloured from here. Use the value `null` for zones/cells without a value — that one entry colours both the nodata cells in the table and the nodata zones on the map (the zone layer's `classMapping` may define `"null"` instead)|array|
 |exportTitle|Optional title used for exports. Defaults to the tool title/alias|string|

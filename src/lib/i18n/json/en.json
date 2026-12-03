@@ -94,6 +94,16 @@
                 "headingMeasureDepth": "Measure depth",
                 "measureDepthDescription": "To measure the water depth at a specific location, turn on the 'Measure depth' button and then click on a flooded area at the desired location. The tool can only be used when zoomed in, as the terrain height is then loaded correctly."
             },
+            "rainStress": {
+                "headingFloodOpen": "Open {title}",
+                "headingUsingFlood": "Using {title}",
+                "description": "{title} enables you to simulate and analyze flooding caused by extreme rainfall in the area.",
+                "openFlood": "To open the tool, click the ''{title}'' button on the left side.",
+                "floodBreachDescription": "First select a region by clicking on a region on the map. This will act as the starting point for the flood simulation.",
+                "floodMenuDescription": "After that, use the different options in the tool to customize and run the simulation. First choose the desired scenario, for example 1:3000 years. Then you can use the 'Time slider' to play the scenario. Use the 'Play' button to automatically play the scenario, or use the arrows to view the flood step by step.",
+                "headingMeasureDepth": "Measure depth",
+                "measureDepthDescription": "To measure the water depth at a specific location, turn on the 'Measure depth' button and then click on a flooded area at the desired location. The tool can only be used when zoomed in, as the terrain height is then loaded correctly."
+            },
             "stories": {
                 "description": "The {title} module allows you to view pre-made tours that tell a story.",
                 "headingOpenStories": "Opening {title}",
@@ -448,6 +458,17 @@
             "noBreachSelected": "No breach selected",
             "searchBreach": "Search breach",
             "timeSlider": "Time slider"
+        },
+        "rainStress": {
+            "label": "Extreme rainfall",
+            "chosenRegion": "Chosen region",
+            "noRegionSelected": "No region selected",
+            "otherRegions": "Other regions",
+            "searchRegion": "Search region",
+            "noResults": "No results",
+            "scenario": "Scenario",
+            "scenarioItem": "{amount}mm in 48 hours",
+            "hourSinceRainfall": "hours since rainfall"
         },
         "isochrones": {
             "label": "Isochrones",

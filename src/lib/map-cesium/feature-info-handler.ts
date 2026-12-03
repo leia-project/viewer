@@ -60,7 +60,7 @@ export class FeatureInfoHandler {
         return fiList;
     }
 
-    private highlight3DTileFeature(feature: Cesium.Cesium3DTileFeature): void {   
+    private highlight3DTileFeature(feature: Cesium.Cesium3DTileFeature): void {
         this.selected3DTileFeature = feature;
         this.selected3DTileFeature.setProperty(this.selectedProperty, "true");
         
@@ -99,6 +99,11 @@ export class FeatureInfoHandler {
         const id = picked.id ?? picked.primitive.id;
         
         if (id instanceof Cesium.Entity) {
+            const layer = get(this.map.layers).find(l =>
+                (l as any).source instanceof Cesium.GeoJsonDataSource && (l as any).source.entities.contains(id)
+            );
+            if (layer?.config.disablePopup) return undefined;
+
             const info = this.cesiumEntityGetFeatureInfo(id);
             if (info) {
                 this.highlightEntity(id);
@@ -107,7 +112,7 @@ export class FeatureInfoHandler {
             return undefined;
         }
 
-        if (picked instanceof Cesium.Cesium3DTileFeature) {     
+        if (picked instanceof Cesium.Cesium3DTileFeature) {
             this.highlight3DTileFeature(picked);
             return this.cesium3dTileFeatureToFeatureInfo(picked);
         }
@@ -139,7 +144,7 @@ export class FeatureInfoHandler {
         for (let i = 0; i < length; ++i) {
             const propertyName = propertyNames[i];
             let property = feature.getProperty(propertyName);
-            if (!property) {
+            if (property === undefined || property === null || property === "") {
                 property = "empty";
             }
 

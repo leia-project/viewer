@@ -31,8 +31,8 @@
 	$: lineMode = crossSection?.mode;
 	$: curtainThickness = layer.curtainThickness;
 	$: terrainProvider = layer.map.options.selectedTerrainProvider;
-	// Without terrain the globe surface sits on the ellipsoid, ~44 m below NAP,
-	// so the voxels appear to float above it.
+	// Without terrain the globe is the ellipsoid, which for NL is ~44m off the
+	// vertical datum, so the voxels appear to float
 	$: noTerrain = !$terrainProvider?.url;
 	$: activeProp = $properties.find((p) => p.name === $selected);
 	$: hiddenForProp = $hiddenValues.get($selected) ?? new Set();
@@ -63,6 +63,8 @@
 	});
 
 	const asPercent = (v: number) => `${Math.round(v * 100)}%`;
+
+	const asDatumHeight = (t: number) => layer.datumLabelAt(t) ?? asPercent(t);
 </script>
 
 {#if layer && $properties.length}
@@ -139,7 +141,7 @@
 			<RangeSlider
 				label={$_("tools.voxel.bottomTop")}
 				value={$clipping.z}
-				format={asPercent}
+				format={asDatumHeight}
 				on:change={(e) => layer.setClip("z", e.detail)}
 			/>
 
