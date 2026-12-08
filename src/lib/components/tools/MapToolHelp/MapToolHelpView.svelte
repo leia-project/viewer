@@ -11,6 +11,7 @@
     import TabMovement from './Tabs/TabMovement.svelte';
     import TabLibrary from './Tabs/TabLibrary.svelte';
     import TabFlooding from "./Tabs/TabFlooding.svelte";
+    import TabRainStress from "./Tabs/TabRainStress.svelte";
     import TabStories from "./Tabs/TabStories.svelte";
     import TabIsochrones from "./Tabs/TabIsochrones.svelte";
     import TabZonalStatistics from "./Tabs/TabZonalStatistics.svelte";
@@ -38,6 +39,7 @@
 
     const toolTabComponents: Record<ToolHelpId, ComponentType> = {
         flooding: TabFlooding,
+        rainStress: TabRainStress,
         stories: TabStories,
         isochrones: TabIsochrones,
         zonalStatistics: TabZonalStatistics

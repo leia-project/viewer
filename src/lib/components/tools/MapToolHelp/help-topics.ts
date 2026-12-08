@@ -5,7 +5,7 @@ export const HELP_TOOL_ID = "help";
 export const LIBRARY_HELP_ID = "layerLibrary";
 
 /** Tools that have their own tab in the help modal, in tab order. */
-export const TOOL_HELP_IDS = ["flooding", "stories", "isochrones", "zonalStatistics"] as const;
+export const TOOL_HELP_IDS = ["flooding", "rainStress", "stories", "isochrones", "zonalStatistics"] as const;
 
 export type ToolHelpId = (typeof TOOL_HELP_IDS)[number];
 
