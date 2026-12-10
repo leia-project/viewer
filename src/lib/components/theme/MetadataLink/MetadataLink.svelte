@@ -4,6 +4,10 @@
 
 	export let url: string | undefined = undefined;
 	export let size: number = 16;
+	/** Accessible name and tooltip; defaults to the generic "open metadata" text. */
+	export let label: string | undefined = undefined;
+
+	$: text = label ?? $_("tools.layerManager.openMetadata");
 </script>
 
 {#if url}
@@ -12,8 +16,8 @@
 		href={url}
 		target="_blank"
 		rel="noopener noreferrer"
-		title={$_("tools.layerManager.openMetadata")}
-		aria-label={$_("tools.layerManager.openMetadata")}
+		title={text}
+		aria-label={text}
 	>
 		<Information {size} />
 	</a>

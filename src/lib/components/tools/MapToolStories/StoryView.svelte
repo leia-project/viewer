@@ -4,7 +4,7 @@
 	import * as Cesium from "cesium";
 	import { writable, get, type Writable } from "svelte/store";
 	import { Button, Tag } from "carbon-components-svelte";
-	import { Return, ChevronDown, ChevronUp, ChoroplethMap } from "carbon-icons-svelte";
+	import { Return, ChevronDown, ChevronUp, ChoroplethMap, AreaCustom } from "carbon-icons-svelte";
 	import "@carbon/charts-svelte/styles.css";
 	import { jsPDF } from 'jspdf';
 
@@ -28,8 +28,10 @@
 	import StoryChart from "./StoryChart/StoryChart.svelte";
 	import StoryOpacitySlider from "./StoryOpacitySlider.svelte";
 	import StoryChartDownloadButton from "./StoryChart/StoryChartDownloadButton.svelte";
+	import StoryChapterRibbon from "./StoryChapterRibbon.svelte";
 	import { activeStoryStep, showStoryMarkers } from "./story-handler";
 	import { sanitizeHtml } from "$lib/app/sanitize";
+	import { getMapOverlay, portal } from "$lib/components/map-overlay";
 	import ToggleView from "../MapToolProjects/components/ToggleView.svelte";
 
 
@@ -41,8 +43,13 @@
 	export let baseLayerId: string | undefined;
 	export let focusRequest: StoryFocusRequest = {};
 
-	const { getToolContainer, getToolContentContainer } = getContext<any>("mapTools");
+	const { getToolContainer, getToolContentContainer, getMapContainer } = getContext<any>("mapTools");
 	const dispatch = createEventDispatcher();
+
+	// The story's tools and chapter ribbon float over the map; without these overlays they render in the panel.
+	const mapContainer: HTMLElement | undefined = getMapContainer?.();
+	const mapToolsTarget = getMapOverlay(mapContainer, "top-left");
+	const chapterRibbonTarget = getMapOverlay(mapContainer, "top-center");
 
 	const intersectOffset = 200; //TODO: make this dynamic
 
@@ -101,12 +108,22 @@
 	$: shown = Math.floor(width / 70);
 	$: baseLayer?.visible.set($baseMapVisible);
 	$: bottomSpacerHeight = Math.max(0, scrollHeight - intersectOffset);
+	// A story that needs a project area shows nothing but the area tools until one is drawn or uploaded.
+	$: awaitingProjectArea = !!story.requestPolygonArea && !$hasDrawnPolygon;
+	$: if (awaitingProjectArea) showPolygonMenu.set(true);
+	$: showChapterRibbon = story.storyChapters.length > 1;
+	$: hasMapTools = !!story.requestPolygonArea || !!baseLayerId;
 
 
 	// Step layers stay hidden until the required polygon is drawn
-	const unsubscribeHasDrawnPolygon = hasDrawnPolygon.subscribe(() => {
+	const unsubscribeHasDrawnPolygon = hasDrawnPolygon.subscribe((drawn) => {
 		if (story.requestPolygonArea && activeStep) {
 			applyStepLayers(activeStep);
+		}
+		// The steps were hidden while there was no area, so bring the current one into view.
+		if (drawn && mounted) {
+			lastInputType = "click";
+			tick().then(() => scrollToStep(get(currentPage) - 1));
 		}
 	});
 	
@@ -176,6 +193,8 @@
 
 	onDestroy(() => {
 		destroyed = true;
+		unsubscribeHasDrawnPolygon();
+		unsubscribePolygonEntity();
 		// Only clear when no newer story view has already published its own step.
 		if (get(activeStoryStep) === activeStep) activeStoryStep.set(undefined);
 		cameraRequest++;
@@ -247,6 +266,13 @@
 		} else if (activeStep) {
 			scrollToStep(page - 1);
 			updateStepCamera(activeStep);
+		}
+	}
+
+	function navigateToChapter(chapter: StoryChapter): void {
+		const firstStepIndex = flattenedSteps.findIndex(({ chapter: c }) => c === chapter);
+		if (firstStepIndex !== -1) {
+			navigateToStep(firstStepIndex + 1);
 		}
 	}
 
@@ -700,35 +726,6 @@ async function downloadPDF() {
 		<div class="heading-03 nav-title" title={story.name} style="font-weight: bold; text-align: left;">
 			{story.name}
 		</div>
-		<div class="nav-controls">
-			{#if story.requestPolygonArea}
-				<!-- {#if distributions.length > 0} -->
-					<StoryChartDownloadButton bind:data={distributions} {story} {layerLegends} {map}/>
-				<!-- {/if} -->
-			{/if}
-			{#if baseLayerId}
-				<div class="toggle-basemap">
-					<Button
-						kind="tertiary"
-						iconDescription={$baseMapVisible ? `${$_("general.close")} ${$_("tools.stories.basemap")}` : `${$_("general.open")} ${$_("tools.stories.basemap")}`}
-						tooltipPosition="bottom"
-						icon={ChoroplethMap}
-						on:click={() => $baseMapVisible = !$baseMapVisible}
-					/>
-				</div>
-			{/if}
-			{#if story.requestPolygonArea}
-				<div class="draw-polygon">
-					<Button
-						kind={"primary"}
-						iconDescription={showPolygonMenu ? `${$_("general.open")} ${$_("tools.stories.projectAreaTool")}` : `${$_("general.close")} ${$_("tools.stories.projectAreaTool")}`}
-						tooltipPosition="bottom"
-						icon={$showPolygonMenu ? ChevronUp : ChevronDown}
-						on:click={() => $showPolygonMenu = !$showPolygonMenu} 
-					/>
-				</div>
-			{/if}
-		</div>
 		<div class="nav-close">
 			<Button
 				kind="tertiary"
@@ -740,39 +737,44 @@ async function downloadPDF() {
 			/>
 		</div>
 		</div>
-		
-		{#if story.requestPolygonArea}
-			<DrawPolygon {map} {story} bind:distributions={distributions} bind:polygonArea={polygonArea} bind:hasDrawnPolygon={$hasDrawnPolygon} showPolygonMenu={showPolygonMenu}/>
+
+		{#if awaitingProjectArea}
+			<div class="project-area-required">
+				<p class="body-01">{$_("tools.stories.projectAreaRequired")}</p>
+				{#if !$showPolygonMenu}
+					<Button kind="tertiary" size="small" icon={AreaCustom} on:click={() => showPolygonMenu.set(true)}>
+						{$_("tools.stories.openProjectAreaTool")}
+					</Button>
+				{/if}
+			</div>
+		{:else}
+			{#if !showChapterRibbon}
+				<div class="chapter-buttons">
+						{#each story.storyChapters as chapter}
+						<Button
+							kind={activeChapter === chapter ? "primary" : "ghost"}
+							size="small"
+							style="margin: 0.1rem; padding: 0 8px; width: fit-content; min-width: 30px;"
+							on:click={() => navigateToChapter(chapter)}
+						>
+						{chapter.buttonText}
+						</Button>
+					{/each}
+				</div>
+				<hr style="width: 100%;"/>
+			{/if}
+			<div style="width: 100%;">
+				<CustomPaginationNav
+					page={$currentPage}
+					bind:lastInputType ={lastInputType}
+					{flattenedSteps}
+					on:change={(event) => navigateToStep(event.detail.page)}
+				/>
+			</div>
 		{/if}
-		<div class="chapter-buttons">
-				{#each story.storyChapters as chapter, index}
-				<Button
-					kind={activeChapter === chapter ? "primary" : "ghost"}
-					size="small"
-					style="margin: 0.1rem; padding: 0 8px; width: fit-content; min-width: 30px;"
-					on:click={() => {
-						const firstStepIndex = flattenedSteps.findIndex(({ chapter: c }) => c === chapter);
-						if (firstStepIndex !== -1) {
-							navigateToStep(firstStepIndex + 1);
-						}
-					}}
-				>
-				{chapter.buttonText}
-				</Button>
-			{/each}
-		</div>
-		<hr style="width: 100%;"/>
-		<div style="width: 100%;">
-			<CustomPaginationNav
-				page={$currentPage}
-				bind:lastInputType ={lastInputType}
-				{flattenedSteps}
-				on:change={(event) => navigateToStep(event.detail.page)}
-			/>
-		</div>
 	</div>
 
-	<div class="scroll" bind:this={scrollContainer} bind:clientHeight={scrollHeight}>
+	<div class="scroll" class:scroll--hidden={awaitingProjectArea} bind:this={scrollContainer} bind:clientHeight={scrollHeight}>
 	<div class="content" bind:this={content}>
 		{#each flattenedSteps as { step, chapter }, index}
 			<div class="step" id="step_{index}" class:step--active={index + 1 === $currentPage}>
@@ -866,7 +868,7 @@ async function downloadPDF() {
 	</div>
 	</div>
 
-	{#if opacityControls.length > 0 || (story.showMarkerToggle && story.hasMarkers)}
+	{#if !awaitingProjectArea && (opacityControls.length > 0 || (story.showMarkerToggle && story.hasMarkers))}
 		<div class="story-footer">
 			<div class="footer-gradient" />
 			{#if opacityControls.length > 0}
@@ -899,6 +901,52 @@ async function downloadPDF() {
 	{/if}
 </div>
 
+{#if showChapterRibbon && !awaitingProjectArea}
+	<StoryChapterRibbon
+		chapters={story.storyChapters}
+		{activeChapter}
+		target={chapterRibbonTarget}
+		on:select={(e) => navigateToChapter(e.detail.chapter)}
+	/>
+{/if}
+
+{#if hasMapTools}
+	<div class="story-map-tools" use:portal={mapToolsTarget}>
+		<div class="map-toolbar" role="toolbar" aria-orientation="vertical" aria-label={$_("tools.stories.storyTools")}>
+			{#if story.requestPolygonArea}
+				<Button
+					kind={$showPolygonMenu ? "primary" : "ghost"}
+					size="field"
+					icon={AreaCustom}
+					iconDescription={`${$showPolygonMenu ? $_("general.close") : $_("general.open")} ${$_("tools.stories.projectAreaTool")}`}
+					tooltipPosition="right"
+					aria-expanded={$showPolygonMenu}
+					on:click={() => showPolygonMenu.update((open) => !open)}
+				/>
+			{/if}
+			{#if baseLayerId}
+				<Button
+					kind="ghost"
+					size="field"
+					icon={ChoroplethMap}
+					isSelected={$baseMapVisible}
+					iconDescription={`${$baseMapVisible ? $_("general.close") : $_("general.open")} ${$_("tools.stories.basemap")}`}
+					tooltipPosition="right"
+					on:click={() => $baseMapVisible = !$baseMapVisible}
+				/>
+			{/if}
+			{#if story.requestPolygonArea && !awaitingProjectArea}
+				<StoryChartDownloadButton data={distributions} {story} {layerLegends} {map} kind="ghost" size="field" tooltipPosition="right" />
+			{/if}
+		</div>
+		{#if story.requestPolygonArea}
+			<div class="project-area-panel" class:project-area-panel--open={$showPolygonMenu}>
+				<DrawPolygon {map} {story} bind:distributions={distributions} bind:polygonArea={polygonArea} bind:hasDrawnPolygon={$hasDrawnPolygon} showPolygonMenu={showPolygonMenu}/>
+			</div>
+		{/if}
+	</div>
+{/if}
+
 <style>
 	:global(.content-wrapper:has(.story-viewer)) {
 		scrollbar-gutter: auto;
@@ -906,6 +954,52 @@ async function downloadPDF() {
 
 	:global(.tool-content:has(.story-viewer)) {
 		margin-bottom: 0;
+	}
+
+	.story-map-tools {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--cds-spacing-03);
+	}
+
+	.map-toolbar {
+		display: flex;
+		flex-direction: column;
+		background-color: var(--cds-ui-01, #ffffff);
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+	}
+
+	.project-area-panel {
+		display: none;
+		width: 20rem;
+		max-width: calc(100vw - 12rem);
+		max-height: 70vh;
+		overflow-y: auto;
+		padding: var(--cds-spacing-05);
+		box-sizing: border-box;
+		background-color: var(--cds-ui-01, #ffffff);
+		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+	}
+
+	.project-area-panel--open {
+		display: block;
+	}
+
+	.project-area-required {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--cds-spacing-04);
+		width: 100%;
+		margin-top: var(--cds-spacing-05);
+		padding: var(--cds-spacing-05);
+		box-sizing: border-box;
+		border: 1px dashed var(--cds-ui-04, #8d8d8d);
+		color: var(--cds-text-01);
+	}
+
+	.scroll--hidden {
+		display: none;
 	}
 
 	.story {
@@ -954,17 +1048,6 @@ async function downloadPDF() {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.nav-controls {
-		flex: 0 0 auto;
-		display: flex;
-		flex-wrap: nowrap;
-		gap: 0.25rem; /* spacing between the buttons */
-	}
-
-	.draw-polygon :global(.bx--btn:hover svg) {
-		fill: var(--cds-link-primary, #0f62fe);
 	}
 
 	.nav-close {

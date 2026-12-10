@@ -192,9 +192,10 @@ export class CkanConnector implements LibraryConnector {
             const resources = pack.resources;
             const tags = pack.tags;
             const dateCreated = pack.metadata_created;
+            const catalogueLink = this.datasetPageUrl(pack.name);
 
             if(resources) {
-                const converted = this.ckanResourcesToLayerConfigs(resources, groupID, attribution, description, metadata, tags, dateCreated);                
+                const converted = this.ckanResourcesToLayerConfigs(resources, groupID, attribution, description, metadata, tags, dateCreated, catalogueLink);                
                 configs.push(...converted);
             }
         }
@@ -233,7 +234,15 @@ export class CkanConnector implements LibraryConnector {
         return normalized.length > 0 ? normalized : undefined;
     }
 
-    private ckanResourcesToLayerConfigs(resources: Array<CKANresource>, groupID: string, attribution: string, description: string, metadata: Array<{ key: string, value: any}>, tags: Array<{display_name: string, id: string, name: string, state: string, vocabulary_id: string}>, dateCreated?: string): Array<LayerConfig> {
+    /**
+     * Human-readable page of a dataset in the CKAN catalogue, used as the layer's catalogue link.
+     */
+    private datasetPageUrl(packageName: unknown): string | undefined {
+        if (typeof packageName !== "string" || packageName.trim() === "" || !this.settings.url) return undefined;
+        return `${this.settings.url.replace(/\/+$/, "")}/dataset/${encodeURIComponent(packageName.trim())}`;
+    }
+
+    private ckanResourcesToLayerConfigs(resources: Array<CKANresource>, groupID: string, attribution: string, description: string, metadata: Array<{ key: string, value: any}>, tags: Array<{display_name: string, id: string, name: string, state: string, vocabulary_id: string}>, dateCreated?: string, catalogueLink?: string): Array<LayerConfig> {
         const configs = new Array<LayerConfig>();
 
         for(let i = 0; i < resources.length; i++) {
@@ -286,6 +295,7 @@ export class CkanConnector implements LibraryConnector {
                 defaultOn: isAddedOn,
                 metadata: metadata,
                 metadataUrl: resource.metadataUrl,
+                metadataLink: catalogueLink,
                 dateCreated: dateCreated,
                 settings: settings,
                 cameraPosition: cameraPosition,

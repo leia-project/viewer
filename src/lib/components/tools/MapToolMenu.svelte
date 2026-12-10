@@ -1,12 +1,14 @@
 <script lang="ts">
-    import { setContext } from "svelte";
-    import { writable, type Unsubscriber } from "svelte/store";
+    import { onDestroy, setContext } from "svelte";
+    import { get, writable, type Unsubscriber } from "svelte/store";
+    import { _ } from "svelte-i18n";
     import { ChevronLeft, ChevronRight } from "carbon-icons-svelte";
 
     import type { Map } from "$lib/map-cesium/map";
     import type { MapToolMenuOption } from "./MapToolMenuOption";
     import ToolButton from "./MapToolButton.svelte";
     import MapToolHeader from "./MapToolHeader.svelte";
+    import { HELP_TOOL_ID, hasToolHelp } from "./MapToolHelp/help-topics";
 
 
     export let expanded: boolean = false;
@@ -14,13 +16,30 @@
     export let collapseText = "Collapse";
     export let map: Map;
 
+    const DEFAULT_PANEL_WIDTH = "21rem";
+    const MIN_PANEL_WIDTH = 240;
+    // The map keeps at least this much room when the panel is dragged wider.
+    const MIN_MAP_WIDTH = 160;
+    const KEYBOARD_RESIZE_STEP = 16;
+
     const tools = writable<Array<MapToolMenuOption>>(new Array<MapToolMenuOption>());
     const selectedTool = writable<MapToolMenuOption | undefined>(undefined);
 
     let toolContainer: HTMLElement;
     let toolContentContainer: HTMLElement;
     let widthUnsubscribe: Unsubscriber | undefined;
+    let panelWidth = 0;
+    let resizing = false;
+    let resizeStartX = 0;
+    let resizeStartWidth = 0;
     $: expandCollapseText = expanded ? collapseText : expandText;
+    $: helpAvailable = $tools.some((t) => t.id === HELP_TOOL_ID);
+    // Keeps the resize cursor and prevents text selection while the pointer is outside the handle.
+    $: if (typeof document !== "undefined") document.body.classList.toggle("panel-resizing", resizing);
+
+    onDestroy(() => {
+        if (typeof document !== "undefined") document.body.classList.remove("panel-resizing");
+    });
 
     // If the map is set, pass settings to tool if present
     map.configLoaded.subscribe((loaded) => {
@@ -40,7 +59,7 @@
 
         widthUnsubscribe = st
             ? st.width.subscribe((w) => {
-                  setToolContainerWidth(w ?? "21rem");
+                  setToolContainerWidth(w || DEFAULT_PANEL_WIDTH);
               })
             : undefined;
 
@@ -70,6 +89,54 @@
         if (toolContainer) {
             toolContainer.style.width = value;
         }
+    }
+
+    function maxPanelWidth(): number {
+        const left = toolContainer.getBoundingClientRect().left;
+        return Math.max(MIN_PANEL_WIDTH, window.innerWidth - left - MIN_MAP_WIDTH);
+    }
+
+    function resizePanel(width: number): void {
+        const tool = $selectedTool;
+        if (!tool || !toolContainer) return;
+        const clamped = Math.round(Math.min(Math.max(width, MIN_PANEL_WIDTH), maxPanelWidth()));
+        // Stored on the tool, so the panel keeps this width until the tool sets its own width again.
+        tool.width.set(`${clamped}px`);
+        panelWidth = clamped;
+    }
+
+    function onResizeStart(event: PointerEvent): void {
+        if (event.button !== 0 || !toolContainer) return;
+        event.preventDefault();
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        resizing = true;
+        resizeStartX = event.clientX;
+        resizeStartWidth = toolContainer.getBoundingClientRect().width;
+    }
+
+    function onResizeMove(event: PointerEvent): void {
+        if (!resizing) return;
+        resizePanel(resizeStartWidth + event.clientX - resizeStartX);
+    }
+
+    function onResizeEnd(event: PointerEvent): void {
+        if (!resizing) return;
+        resizing = false;
+        const handle = event.currentTarget as HTMLElement;
+        if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    }
+
+    function onResizeKey(event: KeyboardEvent): void {
+        const step = event.shiftKey ? KEYBOARD_RESIZE_STEP * 4 : KEYBOARD_RESIZE_STEP;
+        const current = toolContainer.getBoundingClientRect().width;
+        if (event.key === "ArrowLeft") {
+            resizePanel(current - step);
+        } else if (event.key === "ArrowRight") {
+            resizePanel(current + step);
+        } else {
+            return;
+        }
+        event.preventDefault();
     }
 
     function loadToolSettings(toolId: string) {
@@ -124,8 +191,25 @@
             return toolContentContainer;
         },
         map,
-        selectedTool
+        selectedTool,
+        tools: { subscribe: tools.subscribe },
+        openTool
     });
+
+    /**
+     * Opens a registered tool as if its menu button was clicked, without closing it when it is already open.
+     * `detail` is passed to the tool's click handler. Returns false when no such tool is registered.
+     */
+    function openTool(id: string, detail: Record<string, unknown> = {}): boolean {
+        const tool = get(tools).find((t) => t.id === id);
+        if (!tool) return false;
+
+        if (tool.openMenuOnClick) {
+            selectedTool.set(tool);
+        }
+        tool.fireClick(new CustomEvent("toolOpen", { detail: { source: "openTool", ...detail } }));
+        return true;
+    }
 
     function selectTool(event: CustomEvent<any>, tool: MapToolMenuOption): void {
         if (tool.openMenuOnClick) {
@@ -192,6 +276,10 @@
         {#if $selectedTool !== undefined}
             <MapToolHeader
                 tool={$selectedTool}
+                showHelp={helpAvailable && hasToolHelp($selectedTool.id)}
+                on:help={() => {
+                    if ($selectedTool) openTool(HELP_TOOL_ID, { helpToolId: $selectedTool.id });
+                }}
                 on:close={() => {
                     selectedTool.set(undefined);
                 }}
@@ -204,6 +292,27 @@
             </div>
         </div>
         <div class="overflow-gradient" />
+
+        {#if $selectedTool !== undefined}
+            <!-- svelte-ignore a11y-no-noninteractive-tabindex a11y-no-noninteractive-element-interactions -->
+            <div
+                class="resize-handle"
+                class:resize-handle--active={resizing}
+                role="separator"
+                aria-orientation="vertical"
+                aria-label={$_("tools.menu.resizePanel")}
+                aria-valuenow={panelWidth || undefined}
+                aria-valuemin={MIN_PANEL_WIDTH}
+                title={$_("tools.menu.resizePanel")}
+                tabindex="0"
+                on:focus={() => (panelWidth = Math.round(toolContainer.getBoundingClientRect().width))}
+                on:pointerdown={onResizeStart}
+                on:pointermove={onResizeMove}
+                on:pointerup={onResizeEnd}
+                on:pointercancel={onResizeEnd}
+                on:keydown={onResizeKey}
+            />
+        {/if}
     </div>
 </div>
 
@@ -289,5 +398,48 @@
         height: 1.5rem;
         background: linear-gradient(0deg, var(--cds-ui-02) 5%, rgba(218, 28, 28, 0) 100%);
         z-index: 1;
+    }
+
+    .resize-handle {
+        position: absolute;
+        top: 0;
+        right: -0.375rem;
+        width: 0.5rem;
+        height: 100%;
+        cursor: col-resize;
+        touch-action: none;
+        z-index: 2;
+    }
+
+    .resize-handle::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: calc(50% - 1px);
+        width: 2px;
+        height: 100%;
+        background-color: transparent;
+        transition: background-color 0.15s;
+    }
+
+    .resize-handle:hover::after,
+    .resize-handle:focus-visible::after,
+    .resize-handle--active::after {
+        background-color: var(--cds-interactive-01, #0f62fe);
+    }
+
+    .resize-handle:focus {
+        outline: none;
+    }
+
+    :global(body.panel-resizing) {
+        cursor: col-resize;
+        user-select: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .resize-handle::after {
+            transition: none;
+        }
     }
 </style>

@@ -2,8 +2,8 @@
     import { onMount, onDestroy } from 'svelte';
 	import { get, type Writable } from "svelte/store";
 	import { _ } from "svelte-i18n";
-    import { InlineNotification, Button, TooltipIcon, FileUploaderItem } from "carbon-components-svelte";
-    import { TrashCan, AreaCustom, Checkmark, Information } from "carbon-icons-svelte";
+    import { InlineNotification, Button, FileUploaderItem } from "carbon-components-svelte";
+    import { TrashCan, AreaCustom, Checkmark } from "carbon-icons-svelte";
     import * as turf from '@turf/turf';
     import * as Cesium from "cesium";
     import initGdalJs from 'gdal3.js';
@@ -67,6 +67,8 @@
 
             distributions = storedPolygonData.distributions;
             hasDrawnPolygon = true;
+            // The area is already complete, so the area tools start collapsed.
+            showPolygonMenu.set(false);
         }
 
         drawButtonEnabled = storedPolygonData.polygonEntity ? false : true;
@@ -474,10 +476,6 @@
         if (completeButton !== undefined) completeButtonEnabled = completeButton;
     };
 
-    // Width of the polygon menu (equals the story panel width)
-    let menuWidth: number = 0;
-    $: iconOnly = menuWidth > 0 && menuWidth < 440;
-
     function handleComplete() {
         isDrawing ? handleFinishDrawing() : handleFinishUpload();
     }
@@ -509,133 +507,86 @@
 </script>
 
 {#if $showPolygonMenu}
-    <div class="polygon-menu" bind:clientWidth={menuWidth}>
-    {#if !hasDrawnPolygon}
-        <div>
-            <div class="title-with-tooltip">
-                <h4>{$_("tools.stories.polygonTitle")}</h4>
-                <TooltipIcon  
-                    align="center"
-                    direction="bottom"
-                    tooltipText={$_("tools.stories.drawPolygonText")}
-                    icon={Information}
-                />
-            </div>
-        </div>
-    {/if}
+    <div class="polygon-menu">
+        <div class="heading-02">{$_("tools.stories.polygonTitle")}</div>
+        {#if !hasDrawnPolygon}
+            <p class="helper-text-01 instructions">{$_("tools.stories.drawPolygonText")}</p>
+        {/if}
 
-    <div class="buttons" class:icon-only={iconOnly}>
-        <div class="left-column">
-            {#if iconOnly}
-                <Button 
-                    icon={AreaCustom}
-                    iconDescription={$_("tools.stories.drawPolygon")}
-                    tooltipPosition="bottom"
-                    kind={isDrawing ? "primary" : "tertiary"}
-                    disabled={!drawButtonEnabled} 
-                    on:click={() => draw()}
-                />
-            {:else}
-                <Button 
-                    icon={AreaCustom}
-                    kind={isDrawing ? "primary" : "tertiary"}
-                    disabled={!drawButtonEnabled} 
-                    on:click={() => draw()}
-                >
-                    {$_("tools.stories.drawPolygon")}
-                </Button>
-            {/if}
+        <div class="buttons">
+            <Button
+                icon={AreaCustom}
+                kind={isDrawing ? "primary" : "tertiary"}
+                size="field"
+                disabled={!drawButtonEnabled}
+                on:click={() => draw()}
+            >
+                {$_("tools.stories.drawPolygon")}
+            </Button>
 
             <CustomFileUploader
-                kind = "tertiary"
-                multiple = {false} 
+                kind="tertiary"
+                size="field"
+                multiple={false}
                 disabled={!uploadButtonEnabled}
                 accept={[".geojson", ".gpkg"]}
-                iconOnly={iconOnly}
-                iconDescription={$_("tools.stories.uploadPolygon")}
-                tooltipPosition="bottom"
-                labelText={validationErrors ? $_("tools.stories.uploadPolygon") : (fileUploaded ? $_("tools.stories.uploadPolygon") : $_("tools.stories.uploadPolygon"))}
+                labelText={$_("tools.stories.uploadPolygon")}
                 on:change={handleFiles}
             />
-       
+
+            <Button
+                icon={Checkmark}
+                size="field"
+                disabled={!completeButtonEnabled}
+                on:click={handleComplete}
+            >
+                {$_("tools.stories.finishPolygon")}
+            </Button>
+
+            <Button
+                class="delete-polygon-button"
+                kind="danger"
+                size="field"
+                icon={TrashCan}
+                disabled={!deleteButtonEnabled}
+                on:click={handleDelete}
+            >
+                {$_("tools.stories.deletePolygon")}
+            </Button>
         </div>
 
-        <div class="right-column">
-            {#if iconOnly}
-                <Button 
-                    class="delete-polygon-button"
-                    kind="danger"
-                    icon={TrashCan}
-                    iconDescription={$_("tools.stories.deletePolygon")}
-                    tooltipPosition="bottom"
-                    disabled={!deleteButtonEnabled}
-                    on:click={handleDelete}
-                />
-
-                <Button
-                    icon={Checkmark}
-                    iconDescription={$_("tools.stories.finishPolygon")}
-                    tooltipPosition="bottom"
-                    disabled={!completeButtonEnabled}
-                    on:click={handleComplete}
+        <div class="uploaded-files">
+        {#each uploadedFile as file}
+            {#if validationErrors[file.name]}
+                <FileUploaderItem
+                    id={file.name}
+                    name={file.name}
+                    invalid
+                    errorSubject={validationErrors[file.name]}
+                    status="edit"
+                    on:delete={(e) => {
+                        uploadedFile = [];
+                    }}
                 />
             {:else}
-                <Button 
-                    class="delete-polygon-button"
-                    kind="danger"
-                    tooltipPosition="bottom"
-                    icon={TrashCan}
-                    disabled={!deleteButtonEnabled}
-                    on:click={handleDelete}
-                >
-                    {$_("tools.stories.deletePolygon")}
-                </Button>
-
-                <Button
-                    icon={Checkmark}
-                    disabled={!completeButtonEnabled}
-                    on:click={handleComplete}
-                >
-                    {$_("tools.stories.finishPolygon")}
-                </Button>
+                <FileUploaderItem
+                    id={file.name}
+                    name={file.name}
+                    status="complete"
+                />
             {/if}
+        {/each}
         </div>
-    </div>
 
-    <div class="uploaded-files" class:icon-only={iconOnly}>
-    {#each uploadedFile as file}
-        {#if validationErrors[file.name]}
-            <FileUploaderItem
-                id={file.name}
-                name={file.name}
-                invalid
-                errorSubject={validationErrors[file.name]}
-                status="edit"
-                on:delete={(e) => {
-                    uploadedFile = [];
-                }}
-            />
-        {:else}
-            <FileUploaderItem
-                id={file.name}
-                name={file.name}
-                status="complete"
+        {#if errorMessage}
+            <InlineNotification
+                lowContrast
+                timeout={5000}
+                title={$_("general.notifications.error")}
+                subtitle={errorMessage}
+                on:close={() => { errorMessage = ""; }}
             />
         {/if}
-    {/each}
-    </div>
-
-    {#if errorMessage}
-        <InlineNotification
-            lowContrast
-            timeout={5000}
-            title={$_("general.notifications.error")}
-            subtitle={errorMessage}
-            on:close={() => { errorMessage = ""; }}
-        />
-    {/if}
-
-    <br><hr><br>
     </div>
 {/if}
 
@@ -645,61 +596,28 @@
         width: 100%;
     }
 
+    .instructions {
+        margin-top: var(--cds-spacing-03);
+        color: var(--cds-text-02);
+    }
+
     .buttons {
         display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
+        flex-direction: column;
+        gap: var(--cds-spacing-03);
         width: 100%;
-        margin-top: 1rem;
-        gap: 1rem;
+        margin-top: var(--cds-spacing-05);
     }
 
-    .buttons:not(.icon-only) :global(.bx--btn) {
+    .buttons :global(.bx--btn) {
+        width: 100%;
+        max-width: none;
         white-space: nowrap;
-        padding-right: 2.25rem;
     }
 
-    .left-column,
-    .right-column {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-        width: 100%;
-        min-width: 0;
-    }
-
-    .buttons.icon-only {
-        flex-wrap: wrap;
-        justify-content: center;
-        align-items: center;
-        gap: 0.5rem;
-    }
-
-    .buttons.icon-only .left-column,
-    .buttons.icon-only .right-column {
-        display: contents;
-    }
-
-    .title-with-tooltip {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        position: relative;
-        z-index: 99;
-        margin-top: 0.5rem;
-        gap: 0.25rem;
-    }
-
-    .uploaded-files.icon-only {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-    }
-
-    .uploaded-files.icon-only :global(.bx--file__selected-file) {
-        width: -webkit-max-content;
-        width: max-content;
+    .uploaded-files :global(.bx--file__selected-file) {
         max-width: 100%;
+        margin-top: var(--cds-spacing-03);
     }
 
 </style>

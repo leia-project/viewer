@@ -74,11 +74,13 @@
 
 
 <div bind:this={viewer} class="cesiumContainer" use:dragDropEvents={{map: map, enabled: map.options.enableDragDropFiles}} >
-	<div class="map-widgets-top">
+	<div class="map-widgets-top" data-map-overlay="top-left">
 		{#if showProjectWidget}
 			<MapWidgetProject />
 		{/if}
 	</div>
+
+	<div class="map-widgets-top-center" data-map-overlay="top-center" />
 
 	<div class="map-widgets-bottom">
 		{#if showMouseCoordinates}
@@ -116,6 +118,20 @@
 		top: var(--cds-spacing-05);
 		left: var(--cds-spacing-05);
 		z-index: 9;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--cds-spacing-03);
+	}
+
+	/* Centred along the top edge, leaving room for the top-left controls. */
+	.map-widgets-top-center {
+		position: absolute;
+		top: var(--cds-spacing-05);
+		left: 50%;
+		transform: translateX(-50%);
+		max-width: calc(100% - 8rem);
+		z-index: 8;
 	}
 
 	.map-widgets-bottom {

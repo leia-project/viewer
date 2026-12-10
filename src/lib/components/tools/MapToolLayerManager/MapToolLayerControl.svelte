@@ -174,7 +174,10 @@
                     {layer.title}
                 </div>
             </div>
-            <MetadataLink url={metadataUrl} />
+            <MetadataLink
+                url={metadataUrl}
+                label={layer.config.metadataLink ? $_("tools.layerManager.openCatalogue") : undefined}
+            />
         </div>
     </svelte:fragment>
 

@@ -1,7 +1,7 @@
 <script lang="ts">
     import ChevronRight from "carbon-icons-svelte/lib/ChevronRight.svelte";
     import Tools from "carbon-icons-svelte/lib/Tools.svelte";
-    import { Tag, OverflowMenu, OverflowMenuItem, Accordion } from "carbon-components-svelte";
+    import { Tag, Checkbox, Accordion } from "carbon-components-svelte";
     import { get } from "svelte/store";
     import { _ } from "svelte-i18n";
     import type { LayerManagerGroup } from "$lib/map-core/layer-manager-group";
@@ -16,13 +16,27 @@
     $: open = group.open;
     $: totalLayercount = group.totalLayerCount;
     $: visibleLayercount = group.visibleLayerCount;
+    $: allVisible = $totalLayercount > 0 && $visibleLayercount === $totalLayercount;
+    $: someVisible = $visibleLayercount > 0 && $visibleLayercount < $totalLayercount;
+    $: groupTitle =
+        group.id === "group_background"
+            ? $_("tools.layerLibrary.baseLayers")
+            : group.id === "group_uncategorised"
+              ? $_("tools.layerLibrary.noCategory")
+              : group.id === "dataportal"
+                ? $_("tools.layerManager.dataportal")
+                : group.title;
+    $: toggleAllLabel = $_(allVisible ? "tools.layerManager.hideAllInGroup" : "tools.layerManager.showAllInGroup", {
+        values: { group: groupTitle }
+    });
 
-    function addAllLayers(): void {
-        group.showAllLayers();
-    }
-
-    function removeAllLayers(): void {
-        group.hideAllLayers();
+    // Partly or not visible: show everything; fully visible: hide everything.
+    function toggleAllLayers(): void {
+        if (allVisible) {
+            group.hideAllLayers();
+        } else {
+            group.showAllLayers();
+        }
     }
 </script>
 
@@ -40,16 +54,20 @@
             <div class="chevron" class:chevron-rotated={$open}>
                 <ChevronRight />
             </div>
+            <!-- Clicks on the checkbox must not fold the group open or closed. -->
+            <!-- svelte-ignore a11y-no-static-element-interactions -->
+            <div class="group-checkbox" on:click|stopPropagation>
+                <Checkbox
+                    checked={allVisible}
+                    indeterminate={someVisible}
+                    hideLabel
+                    labelText={toggleAllLabel}
+                    title={toggleAllLabel}
+                    on:change={toggleAllLayers}
+                />
+            </div>
             <div class="group-title">
-                {#if group.id === "group_background"}
-                    {$_("tools.layerLibrary.baseLayers")}
-                {:else if group.id === "group_uncategorised"}
-                    {$_("tools.layerLibrary.noCategory")}
-                {:else if group.id === "dataportal"}
-                    {$_('tools.layerManager.dataportal')}
-                {:else}
-                    {group.title}
-                {/if}
+                {groupTitle}
             </div>
             {#if group.toolGroup}
                 <span class="tool-group-icon" title={$_('tools.layerManager.toolGroupTooltip', { values: { tool: $_(group.toolGroup.label) } })}>
@@ -62,37 +80,10 @@
                 </a>
             {/if}
 
-            <div class="group-menu" title={$_("tools.layerManager.showHideAllTooltip")}>
-                <OverflowMenu
-                    size="sm"
-                    flipped
-                    on:click={(e) => {
-                        e.stopPropagation();
-                    }}
-                >
-                    <div slot="menu">
-                        <Tag size="sm">
-                            {$visibleLayercount}/{$totalLayercount}
-                        </Tag>
-                    </div>
-
-                    <OverflowMenuItem
-                        text="{ $_("tools.layerManager.btnShowAll") }"
-                        on:click={(e) => {
-                            addAllLayers();
-                            e.preventDefault();
-                            e.stopImmediatePropagation();
-                        }}
-                    />
-                    <OverflowMenuItem
-                        text="{ $_("tools.layerManager.btnHideAll") }"
-                        on:click={(e) => {
-                            removeAllLayers();
-                            e.preventDefault();
-                            e.stopImmediatePropagation();
-                        }}
-                    />
-                </OverflowMenu>
+            <div class="group-count" title={$_("tools.layerManager.visibleInGroup", { values: { visible: $visibleLayercount, total: $totalLayercount } })}>
+                <Tag size="sm">
+                    {$visibleLayercount}/{$totalLayercount}
+                </Tag>
             </div>
         </div>
 
@@ -140,20 +131,34 @@
         color: var(--cds-link-primary, #0f62fe);
     }
 
-    .group:hover:has(.group-menu:hover) .chevron,
+    .group:hover:has(.group-checkbox:hover) .chevron,
     .group:hover:has(.connector-tag:hover) .chevron {
         color: inherit;
     }
 
-    .group-menu {
-        white-space: nowrap;
-        height: 100%;
+    .group-checkbox {
+        display: flex;
+        align-items: center;
+        margin-left: var(--cds-spacing-02);
     }
 
-    :global(.group-menu .bx--overflow-menu),
-    :global(.group-menu .bx--overflow-menu__trigger) {
-        width: fit-content;
-        cursor: pointer;
+    .group-checkbox :global(.bx--form-item.bx--checkbox-wrapper) {
+        margin: 0;
+    }
+
+    .group-checkbox :global(.bx--checkbox-label) {
+        padding-left: 1.25rem;
+        min-height: 1rem;
+    }
+
+    .group-count {
+        white-space: nowrap;
+        height: 100%;
+        cursor: default;
+    }
+
+    .group-count :global(.bx--tag) {
+        margin-right: var(--cds-spacing-03);
     }
 
     .chevron {
