@@ -12,10 +12,21 @@ export type VoxelPropertyConfig = {
 	label?: string;
 };
 
+export type VoxelCategory = { value: number; label: string; color: VoxelColor };
+
+// A nested legend, when the enum declares groups in its extras:
+//   enum.extras.groups = [{ id, label, parent? }]
+//   value.extras.parent = group id, value.extras.label = label within the group
+// Siblings are ordered by the lowest `extras.seq` in their subtree
+export type VoxelLegendNode =
+	| { type: "group"; id: string; label: string; values: Array<number>; children: Array<VoxelLegendNode> }
+	| { type: "category"; label: string; category: VoxelCategory };
+
 export type ResolvedVoxelProperty = {
 	name: string;
 	label: string;
-	categories: Array<{ value: number; label: string; color: VoxelColor }>;
+	categories: Array<VoxelCategory>;
+	tree?: Array<VoxelLegendNode>;
 	noData?: number;
 };
 
@@ -45,23 +56,88 @@ export function resolveProperties(
 		// CesiumJS cannot render ENUM voxel properties (yet), so a SCALAR UINT8 property
 		// points at its enum in extras instead
 		const enumId = property?.extras?.enumType;
-		const enumValues = typeof enumId === "string" ? schema?.enums[enumId]?.values : undefined;
+		const enumType = typeof enumId === "string" ? schema?.enums[enumId] : undefined;
+		const enumValues = enumType?.values;
 
 		if (!property || !enumValues) {
 			return { name: p.name, label, categories: [] };
 		}
 
+		const colored = enumValues.flatMap((v) => {
+			const color = v.extras?.color;
+
+			return isVoxelColor(color) ? [{ v, category: { value: v.value, label: v.description ?? v.name, color } }] : [];
+		});
+
 		return {
 			name: p.name,
 			label,
-			categories: enumValues.flatMap((v) => {
-				const color = v.extras?.color;
-
-				return isVoxelColor(color) ? [{ value: v.value, label: v.description ?? v.name, color }] : [];
-			}),
+			categories: colored.map((c) => c.category),
+			tree: buildTree(enumType.extras?.groups, colored),
 			noData: typeof property.noData === "number" ? property.noData : undefined
 		};
 	});
+}
+
+type GroupDef = { id: string; label: string; parent?: string };
+
+function buildTree(
+	groupDefs: unknown,
+	colored: Array<{ v: Cesium.MetadataEnumValue; category: VoxelCategory }>
+): Array<VoxelLegendNode> | undefined {
+	if (!Array.isArray(groupDefs) || !groupDefs.every(isGroupDef)) {
+		return undefined;
+	}
+
+	const groupIds = new Set(groupDefs.map((g) => g.id));
+	// A node whose parent is not a known group goes at the top level
+	const parentOf = (parent: unknown) => (typeof parent === "string" && groupIds.has(parent) ? parent : undefined);
+
+	// The nodes directly under a group (or the top level), each with the seq
+	// it sorts by: its own, or for a group the lowest in its subtree
+	const nodesUnder = (parentId: string | undefined): Array<{ node: VoxelLegendNode; seq: number }> => {
+		const categories = colored
+			.filter(({ v }) => parentOf(v.extras?.parent) === parentId)
+			.map(({ v, category }) => ({
+				seq: typeof v.extras?.seq === "number" ? v.extras.seq : v.value,
+				node: {
+					type: "category" as const,
+					label: typeof v.extras?.label === "string" ? v.extras.label : category.label,
+					category
+				}
+			}));
+
+		const groups = groupDefs
+			.filter((g) => parentOf(g.parent) === parentId)
+			.map((g) => ({ g, children: nodesUnder(g.id) }))
+			.filter(({ children }) => children.length > 0)
+			.map(({ g, children }) => ({
+				seq: Math.min(...children.map((c) => c.seq)),
+				node: {
+					type: "group" as const,
+					id: g.id,
+					label: g.label,
+					values: children.flatMap(({ node }) => (node.type === "group" ? node.values : [node.category.value])),
+					children: children.map((c) => c.node)
+				}
+			}));
+
+		return [...categories, ...groups].sort((a, b) => a.seq - b.seq);
+	};
+
+	return nodesUnder(undefined).map((c) => c.node);
+}
+
+function isGroupDef(x: unknown): x is GroupDef {
+	const g = x as GroupDef;
+
+	return (
+		typeof g === "object" &&
+		g !== null &&
+		typeof g.id === "string" &&
+		typeof g.label === "string" &&
+		(g.parent === undefined || typeof g.parent === "string")
+	);
 }
 
 function isVoxelColor(x: unknown): x is VoxelColor {

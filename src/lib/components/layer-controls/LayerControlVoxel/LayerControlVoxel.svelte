@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { RadioButtonGroup, RadioButton, Button, InlineNotification, Slider, Toggle } from "carbon-components-svelte";
 	import { onDestroy } from "svelte";
+	import { Reset } from "carbon-icons-svelte";
 	import { _ } from "svelte-i18n";
 	import RangeSlider from "./RangeSlider.svelte";
+	import VoxelLegendTree from "./VoxelLegendTree.svelte";
 	import type { VoxelLayer } from "$lib/map-cesium/layers/voxel/voxel-layer";
 
 	export let layer: VoxelLayer;
@@ -21,7 +23,7 @@
 	// vertical datum, so the voxels appear to float
 	$: noTerrain = !$terrainProvider?.url;
 	$: activeProp = $properties.find((p) => p.name === $selected);
-	$: hiddenForProp = $hiddenValues.get($selected) ?? new Set();
+	$: hiddenForProp = $hiddenValues.get($selected) ?? new Set<number>();
 	$: isClipped =
 		$clipping.x[0] > 0 ||
 		$clipping.x[1] < 1 ||
@@ -61,6 +63,9 @@
 			<div class="legend">
 				<div class="label-01 label">{$_("tools.voxel.legend")}</div>
 
+				{#if activeProp.tree}
+					<VoxelLegendTree {layer} propName={$selected} nodes={activeProp.tree} />
+				{:else}
 				{#each activeProp.categories as category (category.value)}
 					{@const hidden = hiddenForProp.has(category.value)}
 					<div class="legend-entry" data-hidden={hidden}>
@@ -76,6 +81,21 @@
 						<div class="legend-label">{category.label}</div>
 					</div>
 				{/each}
+				{/if}
+
+				{#if hiddenForProp.size > 0}
+					<div class="reset-icon">
+						<Button
+							on:click={() => layer.showAll($selected)}
+							iconDescription={$_("tools.voxel.showAll")}
+							icon={Reset}
+							tooltipPosition="left"
+							tooltipAlignment="end"
+							kind="ghost"
+							size="small"
+						/>
+					</div>
+				{/if}
 			</div>
 		{/if}
 
@@ -188,6 +208,12 @@
 	.legend {
 		position: relative;
 		padding-top: var(--cds-spacing-05);
+	}
+
+	.reset-icon {
+		position: absolute;
+		top: var(--cds-spacing-02);
+		right: 0px;
 	}
 
 	.shading {

@@ -281,7 +281,10 @@
             "editHint": "Faites glisser un point pour le déplacer, un point milieu pour en ajouter un, clic droit sur un point pour le supprimer.",
             "finishEditing": "Terminer la modification",
             "clearLine": "Effacer la coupe",
-            "thickness": "Épaisseur (m)"
+            "thickness": "Épaisseur (m)",
+            "showOnly": "seulement",
+            "showOnlyTitle": "Afficher uniquement ceux-ci",
+            "showAll": "Tout réafficher"
         },
         "bookmarks": {
             "label": "Signets",

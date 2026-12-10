@@ -283,7 +283,10 @@
             "editHint": "Drag a point to move it, drag a midpoint to add one, right-click a point to remove it.",
             "finishEditing": "Done editing",
             "clearLine": "Clear cross-section",
-            "thickness": "Thickness (m)"
+            "thickness": "Thickness (m)",
+            "showOnly": "only",
+            "showOnlyTitle": "Show only these",
+            "showAll": "Show everything again"
         },
         "bookmarks": {
             "label": "Bookmarks",

@@ -290,7 +290,10 @@
             "editHint": "Sleep een punt om het te verplaatsen, sleep een middelpunt om een punt toe te voegen, klik rechts op een punt om het te verwijderen.",
             "finishEditing": "Klaar met bewerken",
             "clearLine": "Doorsnede wissen",
-            "thickness": "Dikte (m)"
+            "thickness": "Dikte (m)",
+            "showOnly": "alleen",
+            "showOnlyTitle": "Alleen deze tonen",
+            "showAll": "Alles weer tonen"
         },
         "bookmarks": {
             "label": "Bladwijzers",

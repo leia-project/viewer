@@ -120,19 +120,39 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 	}
 
 	public toggleHidden(propName: string, value: number): void {
-		this.hiddenValues.update((m) => {
-			const next = new Map(m);
-			const updated = new Set(next.get(propName) ?? []);
+		const hidden = get(this.hiddenValues).get(propName)?.has(value) ?? false;
+		this.setHidden(propName, [value], !hidden);
+	}
 
-			if (updated.has(value)) {
-				updated.delete(value);
-			} else {
+	/** Hides or shows several values at once, e.g. a legend group. */
+	public setHidden(propName: string, values: Array<number>, hidden: boolean): void {
+		const updated = new Set(get(this.hiddenValues).get(propName) ?? []);
+
+		for (const value of values) {
+			if (hidden) {
 				updated.add(value);
+			} else {
+				updated.delete(value);
 			}
+		}
 
-			next.set(propName, updated);
-			return next;
-		});
+		this.replaceHidden(propName, updated);
+	}
+
+	/** Hides every value of the property except these. */
+	public showOnly(propName: string, values: Array<number>): void {
+		const property = get(this.resolvedProperties).find((p) => p.name === propName);
+		const others = (property?.categories ?? []).map((c) => c.value).filter((v) => !values.includes(v));
+
+		this.replaceHidden(propName, new Set(others));
+	}
+
+	public showAll(propName: string): void {
+		this.replaceHidden(propName, new Set());
+	}
+
+	private replaceHidden(propName: string, hidden: Set<number>): void {
+		this.hiddenValues.update((m) => new Map(m).set(propName, hidden));
 
 		// Only the visible property's mask needs updating
 		if (propName === get(this.selectedProperty)) {
