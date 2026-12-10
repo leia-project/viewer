@@ -79,6 +79,7 @@ export class VoxelCrossSection {
 		// unchanged, so pointer moves that change nothing are skipped.
 		let shown: ReadonlyArray<Vertex> | undefined;
 		let committed: ReadonlyArray<Vertex> | undefined;
+		let releaseClicks: (() => void) | undefined;
 
 		this.committed = derived<Readable<LineState>, ReadonlyArray<Vertex> | undefined>(
 			this.line,
@@ -117,8 +118,16 @@ export class VoxelCrossSection {
 			busy.subscribe((on) => {
 				if (on) {
 					active.set(this);
-				} else if (get(active) === this) {
-					active.set(null);
+					// The clicks place and move vertices, so feature info and the
+					// like shouldn't answer them too.
+					releaseClicks ??= map.captureClicks();
+				} else {
+					releaseClicks?.();
+					releaseClicks = undefined;
+
+					if (get(active) === this) {
+						active.set(null);
+					}
 				}
 			}),
 			active.subscribe((current) => {

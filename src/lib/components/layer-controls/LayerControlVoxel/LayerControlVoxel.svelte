@@ -1,26 +1,11 @@
-<script context="module" lang="ts">
-	// Enabling unblocks every tool, so only undo a block a voxel control set:
-	// otherwise mounting one would lift another tool's block. Shared by all
-	// voxel controls, since any of their lines can hold it.
-	let blocking = false;
-</script>
-
 <script lang="ts">
 	import { RadioButtonGroup, RadioButton, Button, InlineNotification, Slider, Toggle } from "carbon-components-svelte";
-	import { getContext, onDestroy } from "svelte";
-	import { get } from "svelte/store";
+	import { onDestroy } from "svelte";
 	import { _ } from "svelte-i18n";
 	import RangeSlider from "./RangeSlider.svelte";
 	import type { VoxelLayer } from "$lib/map-cesium/layers/voxel/voxel-layer";
-	import { activeCrossSection } from "$lib/map-cesium/layers/voxel/cross-section/voxel-cross-section";
 
 	export let layer: VoxelLayer;
-
-	const { disableInteractionFromOtherTools, enableInteractionsFromOtherTools } =
-		getContext<any>("mapTools");
-	// Blocks every tool not named this, so feature info stays quiet while the
-	// clicks are drawing the line, as the measure tool does.
-	const INTERACTION_ID = "voxel-cross-section";
 
 	$: selected = layer.selectedProperty;
 	$: properties = layer.resolvedProperties;
@@ -45,23 +30,8 @@
 		$clipping.z[0] > 0 ||
 		$clipping.z[1] < 1;
 
-	$: setBlocking($activeCrossSection !== null);
-
-	function setBlocking(on: boolean) {
-		if (on && !blocking) {
-			disableInteractionFromOtherTools(INTERACTION_ID);
-		} else if (!on && blocking) {
-			enableInteractionsFromOtherTools();
-		}
-		blocking = on;
-	}
-
-	// The line lives on the layer but the block on the controls: closing the
-	// panel mid-draw finishes the line, so both end together.
-	onDestroy(() => {
-		crossSection?.done();
-		setBlocking(get(activeCrossSection) !== null);
-	});
+	// Closing the panel mid-draw finishes the line, as its buttons go with it.
+	onDestroy(() => crossSection?.done());
 
 	const asPercent = (v: number) => `${Math.round(v * 100)}%`;
 
