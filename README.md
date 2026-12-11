@@ -1032,7 +1032,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 |subsurfaceExaggeration|Initial vertical exaggeration of [subsurface layers](#subsurface-layers), away from 0 of `verticalDatum`. The slider only appears when the config contains a subsurface layer|1|number|
 |verticalDatum|Vertical reference of the project as `{ "name": string, "offset": number }`. `name` is shown in depth labels (e.g. `-2.5m NAP`), `offset` is the ellipsoidal height in meters of the datum's 0, i.e. the geoid separation of the project area. Its 0 is also the pivot of the subsurface exaggeration, see [Subsurface layers](#subsurface-layers). A missing or invalid field falls back to the default's value, with a console warning when invalid|`{ "name": "NAP", "offset": 44.335 }`|object|
 |enableCollisionDetection|Prevent the camera from moving below the terrain/surface. Set to `true` to prevent going subsurface|false|boolean|
-|terrainProviders|Array of terrain providers, first in list is activated by default, leave out URL to create empty provider (see example below)|-|Terrain Provider|
+|terrainProviders|Array of terrain providers `{ title, url, vertexNormals }`, first in list is activated by default, leave out URL to create empty provider (see example below)|-|Terrain Provider|
 
 
 ```json
@@ -1056,7 +1056,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
           {
             "title": "25gn1",
             "url": "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1_0/collections/digitaalterreinmodel/quantized-mesh",
-            "vertexNormals": true
+            "vertexNormals": false
           },
           {
             "title": "Uit"
