@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import type { ShaderExtension } from "../voxel-shader";
 
 /** The finest cells of an ellipsoid-shaped voxel tileset: a regular
  * longitude/latitude grid, in radians. */
@@ -13,6 +14,10 @@ const { radii } = Cesium.Ellipsoid.WGS84;
  *  for longitude and latitude is within 0.7% of the ellipsoid's, plenty for a
  *  curtain hundreds of metres wide. */
 const EARTH_RADIUS = (2 * radii.x + radii.z) / 3;
+
+/** Half the curtain thickness in metres, a uniform so the thickness slider
+ *  never recompiles the shader. */
+export const CURTAIN_HALF_WIDTH = "u_curtainHalfWidth";
 
 /**
  * The leaf cells of an ellipsoid (region) tileset: the octree halves every
@@ -36,19 +41,25 @@ export function leafCellGrid(provider: Cesium.Cesium3DTilesVoxelProvider): CellG
 	};
 }
 
+/** North–south size of a finest-level cell in metres, rounded to whole metres. */
+export function cellSize(grid: CellGrid): number {
+	return Math.max(1, Math.round(grid.dLat * EARTH_RADIUS));
+}
+
 /**
  * GLSL for the cross-section curtain: keeps only the voxels within
  * u_curtainHalfWidth of the line, measured horizontally so the curtain runs
  * the full depth (and the subsurface exaggeration, which stretches along the
  * vertical, doesn't change it). Everything is measured in longitude/latitude,
  * where the line's segments are straight. CustomShader has no array
- * uniforms, so the vertices are baked in as a constant array. Returns a file-scope `helper` and
- * a per-fragment `guard`; both empty without a line.
+ * uniforms, so the vertices are baked in as a constant array. Returns the
+ * half width uniform, a file-scope `helper` and a per-fragment `guard`. The
+ * uniform is declared even without a line, so it can always be set; the GLSL
+ * is empty for a line of fewer than two points.
  *
- * With a cell grid the distance is taken from the centre of the cell a
- * sample lies in, so whole cells are kept or dropped rather than the curtain
- * slicing through them. Coarser LOD tiles are still cut at leaf-cell
- * resolution until the finer tiles load:
+ * The distance is taken from the centre of the cell a sample lies in, so whole cells are kept or dropped rather than the curtain
+ * slicing through them. Coarser LOD tiles, drawn far from the camera or
+ * while the finer ones load, are still cut at leaf-cell resolution:
  *
  *   leaf tile, 100 m cells    coarse LOD tile, 800 m cells
  *   +--+--+--+--+--+          +--------------+
@@ -61,11 +72,16 @@ export function leafCellGrid(provider: Cesium.Cesium3DTilesVoxelProvider): CellG
  * CustomShader doesn't expose (Cesium keeps it in sampleData.tileCoords.w).
  */
 export function curtainShaderParts(
-	line: ReadonlyArray<LonLat> | undefined,
-	grid: CellGrid | null
-): { helper: string; guard: string } {
-	if (!line || line.length < 2) {
-		return { helper: "", guard: "" };
+	line: ReadonlyArray<LonLat>,
+	grid: CellGrid,
+	halfWidth: number
+): ShaderExtension {
+	const uniforms = {
+		[CURTAIN_HALF_WIDTH]: { type: Cesium.UniformType.FLOAT, value: halfWidth }
+	};
+
+	if (line.length < 2) {
+		return { uniforms, helper: "", guard: "" };
 	}
 
 	const glslFloat = (n: number) => n.toPrecision(12);
@@ -74,16 +90,14 @@ export function curtainShaderParts(
 		.map((v) => glslVec2(Cesium.Math.toRadians(v.lon), Cesium.Math.toRadians(v.lat)))
 		.join(", ");
 
-	const cellCentre = grid
-		? `
+	const cellCentre = `
 				// The centre of the leaf cell a longitude/latitude lies in.
 				vec2 curtainCellCentre(vec2 lonLat) {
 					vec2 origin = ${glslVec2(grid.lon0, grid.lat0)};
 					vec2 size = ${glslVec2(grid.dLon, grid.dLat)};
 
 					return origin + (floor((lonLat - origin) / size) + 0.5) * size;
-				}`
-		: "";
+				}`;
 
 	// Horizontal distance from a sample to the segment start-end, on a flat
 	// map around the sample, in metres:
@@ -150,8 +164,7 @@ export function curtainShaderParts(
 	const guard = `
 					vec3 entryEC = fsInput.attributes.positionEC;
 					vec3 cellMidEC = entryEC + normalize(entryEC) * (0.5 * fsInput.voxel.travelDistance);
-					vec2 sampleLonLat = curtainLonLat((czm_inverseView * vec4(cellMidEC, 1.0)).xyz);
-					${grid ? "sampleLonLat = curtainCellCentre(sampleLonLat);" : ""}
+					vec2 sampleLonLat = curtainCellCentre(curtainLonLat((czm_inverseView * vec4(cellMidEC, 1.0)).xyz));
 
 					// A radian of longitude shrinks towards the poles.
 					vec2 metresPerRadian = ${glslFloat(EARTH_RADIUS)} * vec2(cos(sampleLonLat.y), 1.0);
@@ -160,12 +173,12 @@ export function curtainShaderParts(
 						nearest = min(nearest, curtainDistance(sampleLonLat, CURTAIN_LINE[i], CURTAIN_LINE[i + 1], metresPerRadian));
 					}
 
-					if (nearest > u_curtainHalfWidth) {
+					if (nearest > ${CURTAIN_HALF_WIDTH}) {
 					  material.alpha = 0.0;
 						return;
 					}`;
 
-	return { helper, guard };
+	return { uniforms, helper, guard };
 }
 
 /**
@@ -176,11 +189,11 @@ export function curtainShaderParts(
  * doesn't end a ray.
  */
 export function curtainExtent(
-	line: ReadonlyArray<LonLat> | undefined,
+	line: ReadonlyArray<LonLat>,
 	halfWidth: number,
 	grid: CellGrid
 ): Cesium.Rectangle | null {
-	if (!line || line.length < 2) {
+	if (line.length < 2) {
 		return null;
 	}
 
@@ -203,35 +216,37 @@ export function curtainExtent(
 }
 
 /**
- * Just past the curtain's rounded far end: beyond the last
- * vertex along the last segment, by the half width plus a cell, so a marker
- * placed there stands clear of the kept cells.
+ * Just past the curtain's rounded far end: beyond the last vertex along the
+ * last segment, by the half width plus a cell, so a marker placed there
+ * stands clear of the kept cells. Measured on a flat map around the end, as
+ * the shader measures, so the tip follows the same straight segment.
  */
 export function curtainTip(
-	line: ReadonlyArray<LonLat> | undefined,
+	line: ReadonlyArray<LonLat>,
 	halfWidth: number,
-	grid: CellGrid | null
+	grid: CellGrid
 ): Cesium.Cartographic | null {
-	const end = line?.at(-1);
-	const before = line?.at(-2);
+	const end = line.at(-1);
+	const before = line.at(-2);
 
 	if (!end || !before) {
 		return null;
 	}
 
-	const endCarto = Cesium.Cartographic.fromDegrees(end.lon, end.lat);
-	const geodesic = new Cesium.EllipsoidGeodesic(
-		Cesium.Cartographic.fromDegrees(before.lon, before.lat),
-		endCarto
-	);
+	const lon = Cesium.Math.toRadians(end.lon);
+	const lat = Cesium.Math.toRadians(end.lat);
+	// A radian of longitude shrinks towards the poles.
+	const metresPerLon = EARTH_RADIUS * Math.cos(lat);
+	const east = (lon - Cesium.Math.toRadians(before.lon)) * metresPerLon;
+	const north = (lat - Cesium.Math.toRadians(before.lat)) * EARTH_RADIUS;
+	const length = Math.hypot(east, north);
 
 	// Identical vertices give no heading to go on.
-	if (geodesic.surfaceDistance === 0) {
-		return endCarto;
+	if (length === 0) {
+		return new Cesium.Cartographic(lon, lat);
 	}
 
-	const beyond = halfWidth + (grid ? grid.dLat * EARTH_RADIUS : 0);
+	const beyond = (halfWidth + grid.dLat * EARTH_RADIUS) / length;
 
-	// Past the end point: the geodesic carries on beyond its last vertex.
-	return geodesic.interpolateUsingSurfaceDistance(geodesic.surfaceDistance + beyond);
+	return new Cesium.Cartographic(lon + (east * beyond) / metresPerLon, lat + (north * beyond) / EARTH_RADIUS);
 }

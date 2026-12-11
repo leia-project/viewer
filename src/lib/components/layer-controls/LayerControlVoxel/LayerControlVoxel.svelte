@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { RadioButtonGroup, RadioButton, Button, InlineNotification, Slider, Toggle } from "carbon-components-svelte";
-	import { onDestroy } from "svelte";
+	import { RadioButtonGroup, RadioButton, Button, InlineNotification, Toggle } from "carbon-components-svelte";
 	import { Reset } from "carbon-icons-svelte";
 	import { _ } from "svelte-i18n";
 	import RangeSlider from "./RangeSlider.svelte";
@@ -13,11 +12,7 @@
 	$: properties = layer.resolvedProperties;
 	$: hiddenValues = layer.hiddenValues;
 	$: clipping = layer.clipping;
-	$: visible = layer.visible;
 	$: shading = layer.shading;
-	$: crossSection = layer.crossSection;
-	$: lineMode = crossSection?.mode;
-	$: curtainThickness = layer.curtainThickness;
 	$: terrainProvider = layer.map.options.selectedTerrainProvider;
 	// Without terrain the globe is the ellipsoid, which for NL is ~44m off the
 	// vertical datum, so the voxels appear to float
@@ -31,9 +26,6 @@
 		$clipping.y[1] < 1 ||
 		$clipping.z[0] > 0 ||
 		$clipping.z[1] < 1;
-
-	// Closing the panel mid-draw finishes the line, as its buttons go with it.
-	onDestroy(() => crossSection?.done());
 
 	const asPercent = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -140,59 +132,6 @@
 				{$_("tools.voxel.resetSlicing")}
 			</Button>
 		</div>
-
-		{#if crossSection}
-			<div class="cross-section">
-				<div class="label-01 label">{$_("tools.voxel.crossSection")}</div>
-
-				{#if !$visible}
-					<p class="hint">{$_("tools.voxel.hiddenHint")}</p>
-				{/if}
-
-				{#if $lineMode === "empty"}
-					<Button kind="ghost" size="small" disabled={!$visible} on:click={() => crossSection?.draw()}>
-						{$_("tools.voxel.drawLine")}
-					</Button>
-				{:else if $lineMode === "drawing"}
-					<p class="hint">{$_("tools.voxel.drawHint")}</p>
-					<div class="buttons">
-						<Button kind="ghost" size="small" on:click={() => crossSection?.done()}>
-							{$_("tools.voxel.finishLine")}
-						</Button>
-						<Button kind="ghost" size="small" on:click={() => crossSection?.clear()}>
-							{$_("tools.voxel.cancelLine")}
-						</Button>
-					</div>
-				{:else}
-					{#if $lineMode === "editing"}
-						<p class="hint">{$_("tools.voxel.editHint")}</p>
-					{/if}
-					<div class="buttons">
-						{#if $lineMode === "editing"}
-							<Button kind="ghost" size="small" on:click={() => crossSection?.done()}>
-								{$_("tools.voxel.finishEditing")}
-							</Button>
-						{:else}
-							<Button kind="ghost" size="small" disabled={!$visible} on:click={() => crossSection?.edit()}>
-								{$_("tools.voxel.editLine")}
-							</Button>
-						{/if}
-						<Button kind="ghost" size="small" on:click={() => crossSection?.clear()}>
-							{$_("tools.voxel.clearLine")}
-						</Button>
-					</div>
-
-					<Slider
-						labelText={$_("tools.voxel.thickness")}
-						bind:value={$curtainThickness}
-						min={100}
-						max={2000}
-						step={50}
-						fullWidth
-					/>
-				{/if}
-			</div>
-		{/if}
 	</div>
 {/if}
 
@@ -225,24 +164,6 @@
 		display: flex;
 		flex-direction: column;
 		row-gap: var(--cds-spacing-05);
-	}
-
-	.cross-section {
-		padding-top: var(--cds-spacing-05);
-		display: flex;
-		flex-direction: column;
-		row-gap: var(--cds-spacing-03);
-	}
-
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-	}
-
-	.hint {
-		font-size: 0.75rem;
-		line-height: 1.2;
-		color: var(--tosti-color-text-primary);
 	}
 
 	.legend-entry {

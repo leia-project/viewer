@@ -24,19 +24,13 @@ import {
 	toSubsurfaceHeight
 } from "../../subsurface-exaggeration";
 import { VoxelClipSlider } from "./voxel-clip-slider";
-import { VoxelCrossSection } from "./cross-section/voxel-cross-section";
-import type { Vertex } from "./cross-section/line";
-import {
-	type CellGrid,
-	curtainExtent,
-	curtainShaderParts,
-	curtainTip,
-	leafCellGrid
-} from "./cross-section/curtain-shader";
+import { VoxelCurtain } from "./cross-section/voxel-curtain";
+import { CURTAIN_HALF_WIDTH } from "./cross-section/curtain-shader";
 import { buildCategoricalShader, opacityToAlpha, packHiddenMask } from "./voxel-shader";
 
 import LayerControlVoxel from "$lib/components/layer-controls/LayerControlVoxel/LayerControlVoxel.svelte";
 import LayerControlVoxelClip from "$lib/components/layer-controls/LayerControlVoxelClip/LayerControlVoxelClip.svelte";
+import LayerControlVoxelCrossSection from "$lib/components/layer-controls/LayerControlVoxelCrossSection/LayerControlVoxelCrossSection.svelte";
 
 export type VoxelLayerSettings = {
 	url: string;
@@ -55,12 +49,17 @@ export type ClipRange = { x: [number, number]; y: [number, number]; z: [number, 
 
 const DEFAULT_CLIP_RANGE: ClipRange = { x: [0, 1], y: [0, 1], z: [0, 1] };
 
-/** Default cross-section curtain thickness in metres, two GeoTOP cells */
-export const DEFAULT_CURTAIN_THICKNESS = 200;
-
-/** Screen space error while there is a curtain: a quarter of Cesium's default
- * of 4, so the finest tiles load from about four times as far. */
-const CURTAIN_SCREEN_SPACE_ERROR = 1;
+/**
+ * A slider's normalised [0, 1] window as bounds between lo and hi. A side at
+ * the slider's end is ±Infinity, so it stays fully open rather than clamping
+ * to the bound.
+ */
+function clipRange([from, to]: [number, number], lo: number, hi: number): [number, number] {
+	return [
+		from <= 0.001 ? -Infinity : Cesium.Math.lerp(lo, hi, from),
+		to >= 0.999 ? Infinity : Cesium.Math.lerp(lo, hi, to)
+	];
+}
 
 export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 	public selectedProperty: Writable<string>;
@@ -72,12 +71,11 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 	/** Whether the layer control offers a shading toggle: only when the config sets `shading`. */
 	public readonly shadingToggleable: boolean;
 	public clipSlider: VoxelClipSlider | null = null;
-	/** Width of the cross-section curtain in metres. Bridged to the u_curtainHalfWidth uniform. */
-	public curtainThickness: Writable<number>;
-	public crossSection: VoxelCrossSection | null = null;
+	/** Cuts the voxels to a cross-section along a drawn line. Only with the
+	 * `crossSection` setting, set once the tileset has loaded. */
+	public curtain: VoxelCurtain | null = null;
 	private bounds: { min: Cesium.Cartesian3; max: Cesium.Cartesian3 } | null = null;
 	private depthScale: DepthScale | null = null;
-	private cellGrid: CellGrid | null = null;
 	private unsubscribers: Array<Unsubscriber> = [];
 	/** Whether this voxel dataset sits below the surface and so follows the
 	 * subsurface exaggeration slider. Above-surface voxels stay at true scale. */
@@ -100,20 +98,11 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 		this.clipping = writable({ ...DEFAULT_CLIP_RANGE });
 		this.shading = writable(settings.shading ?? false);
 		this.shadingToggleable = settings.shading !== undefined;
-		this.curtainThickness = writable(DEFAULT_CURTAIN_THICKNESS);
 		this.createLayer();
 		this.unsubscribers.push(
 			this.selectedProperty.subscribe(() => this.rebuildShader()),
 			this.shading.subscribe((on) => {
 				this.source?.customShader?.setUniform("u_shading", on ? 1.0 : 0.0);
-				this.map.refresh();
-			}),
-			// The thickness is a uniform, so its slider never recompiles the shader.
-			this.curtainThickness.subscribe((meters) => {
-				this.source?.customShader?.setUniform("u_curtainHalfWidth", meters / 2);
-				// The curtain's clip box and tip depend on the thickness
-				this.applyClipping();
-				this.placeDepthScale();
 				this.map.refresh();
 			})
 		);
@@ -176,8 +165,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 	/**
 	 * Maps the normalised clip window onto the primitive's clipping bounds.
 	 * Bounds are in provider space (x = lon, y = lat, z = height), so x/y slice
-	 * horizontally and z slices vertically. At an axis extreme we hand Cesium
-	 * ±Infinity so that side stays fully open rather than clamping to the bound.
+	 * horizontally and z slices vertically.
 	 *
 	 * The z axis uses the exaggerated bounds.
 	 * Normalised t values need no conversion since the stretch is linear.
@@ -189,28 +177,21 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 
 		const { min, max } = this.bounds;
 		const c = get(this.clipping);
-		// Only ellipsoid tilesets have a cell grid, and only their bounds are lon/lat like the curtain's extent.
-		const curtain = this.cellGrid
-			? curtainExtent(this.curtainLine, get(this.curtainThickness) / 2, this.cellGrid)
-			: null;
 
-		const clipLo = (t: number, lo: number, hi: number) =>
-			t <= 0.001 ? -Infinity : lo + t * (hi - lo);
+		let lon = clipRange(c.x, min.x, max.x);
+		let lat = clipRange(c.y, min.y, max.y);
+		const height = clipRange(c.z, this.stretchZ(min.z), this.stretchZ(max.z));
 
-		const clipHi = (t: number, lo: number, hi: number) =>
-			t >= 0.999 ? Infinity : lo + t * (hi - lo);
+		// A cross-section narrows the horizontal ranges to the cells around its line
+		const extent = this.curtain?.extent();
 
-		this.source.minClippingBounds = new Cesium.Cartesian3(
-			Math.max(clipLo(c.x[0], min.x, max.x), curtain?.west ?? -Infinity),
-			Math.max(clipLo(c.y[0], min.y, max.y), curtain?.south ?? -Infinity),
-			clipLo(c.z[0], this.stretchZ(min.z), this.stretchZ(max.z))
-		);
+		if (extent) {
+			lon = [Math.max(lon[0], extent.west), Math.min(lon[1], extent.east)];
+			lat = [Math.max(lat[0], extent.south), Math.min(lat[1], extent.north)];
+		}
 
-		this.source.maxClippingBounds = new Cesium.Cartesian3(
-			Math.min(clipHi(c.x[1], min.x, max.x), curtain?.east ?? Infinity),
-			Math.min(clipHi(c.y[1], min.y, max.y), curtain?.north ?? Infinity),
-			clipHi(c.z[1], this.stretchZ(min.z), this.stretchZ(max.z))
-		);
+		this.source.minClippingBounds = new Cesium.Cartesian3(lon[0], lat[0], height[0]);
+		this.source.maxClippingBounds = new Cesium.Cartesian3(lon[1], lat[1], height[1]);
 
 		this.map.refresh();
 	}
@@ -303,8 +284,8 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 		}
 		this.unsubscribers = [];
 
-		this.crossSection?.destroy();
-		this.crossSection = null;
+		this.curtain?.destroy();
+		this.curtain = null;
 
 		const index = this.getPrimitiveIndex();
 
@@ -338,7 +319,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 
 		this.source.show = value;
 		this.depthScale?.setVisible(value);
-		this.crossSection?.setShown(value);
+		this.curtain?.setShown(value);
 		// FXAA tanks performance with voxel layers so disable it while any voxel layer is visible
 		this.map.options.setFxaaSuppressed(this.config.id.toString(), value);
 		this.map.refresh();
@@ -363,7 +344,6 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			}
 
 			this.resolvedProperties.set(resolveProperties(this.settings.properties, voxelSchema(provider), provider.className));
-			this.cellGrid = leafCellGrid(provider);
 
 			const primitive = new Cesium.VoxelPrimitive({ provider });
 
@@ -375,28 +355,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			}
 
 			this.source = primitive;
-			const baseScreenSpaceError = primitive.screenSpaceError;
-
-			// Opt-in, so existing configs keep their UI
-			if (this.settings.crossSection) {
-				this.crossSection = new VoxelCrossSection(this.map);
-				this.crossSection.setShown(get(this.visible));
-				// The line has no fixed length, so it is baked into the GLSL: a new
-				// line recompiles once.
-				this.unsubscribers.push(
-					this.crossSection.committed.subscribe((line) => {
-						// Finer tiles from further out while there is a curtain, so it
-						// shows the data's own cells rather than a coarser level's.
-						primitive.screenSpaceError =
-							line && line.length > 1
-								? Math.min(baseScreenSpaceError, CURTAIN_SCREEN_SPACE_ERROR)
-								: baseScreenSpaceError;
-						this.rebuildShader();
-						this.applyClipping();
-						this.placeDepthScale();
-					})
-				);
-			}
+			this.curtain = this.createCurtain(provider);
 
 			const { minBounds, maxBounds } = provider;
 			const bounds = minBounds && maxBounds ? { min: minBounds, max: maxBounds } : null;
@@ -408,6 +367,13 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			control.component = LayerControlVoxel;
 			control.props = { layer: this };
 			this.addCustomControl(control);
+
+			if (this.curtain) {
+				const curtainControl = new CustomLayerControl();
+				curtainControl.component = LayerControlVoxelCrossSection;
+				curtainControl.props = { curtain: this.curtain, visible: this.visible };
+				this.addCustomControl(curtainControl);
+			}
 
 			this.rebuildShader();
 
@@ -448,6 +414,10 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 				this.unsubscribers.push(this.clipping.subscribe(() => this.placeDepthScale()));
 			}
 
+			if (this.curtain) {
+				this.followCurtain(this.curtain, primitive);
+			}
+
 			this.map.refresh();
 		} catch (error) {
 			const notification = new Notification(
@@ -462,6 +432,56 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			notifications.send(notification);
 			this.config.added.set(false);
 		}
+	}
+
+	/** Null unless the config asks for a cross-section and the tileset supports one */
+	private createCurtain(provider: Cesium.Cesium3DTilesVoxelProvider): VoxelCurtain | null {
+		if (!this.settings.crossSection) {
+			return null;
+		}
+
+		const curtain = VoxelCurtain.fromProvider(this.map, provider);
+
+		if (!curtain) {
+			console.warn(
+				`VoxelLayer "${this.config.title}": crossSection needs a tileset of the ELLIPSOID shape, the cross-section is off`
+			);
+			return null;
+		}
+
+		curtain.setShown(get(this.visible));
+
+		return curtain;
+	}
+
+	/**
+	 * Cuts the primitive to the curtain as its line and thickness change.
+	 * Subscribing sets the uniform at once, so only once {@link rebuildShader}
+	 * has replaced Cesium's default shader, which lacks it.
+	 */
+	private followCurtain(curtain: VoxelCurtain, primitive: Cesium.VoxelPrimitive): void {
+		this.unsubscribers.push(
+			// The line has no fixed length, so it is baked into the GLSL: a new
+			// line recompiles once.
+			curtain.crossSection.committed.subscribe(() => {
+				this.rebuildShader();
+				this.applyClipping();
+				this.placeDepthScale();
+			}),
+			// The thickness is a uniform, so its slider never recompiles the shader.
+			curtain.thickness.subscribe(() => {
+				const shader = primitive.customShader;
+
+				// Cesium's default shader is still on when no property resolved
+				if (shader?.uniforms[CURTAIN_HALF_WIDTH]) {
+					shader.setUniform(CURTAIN_HALF_WIDTH, curtain.halfWidth);
+				}
+				// The curtain's clip box and tip depend on the thickness
+				this.applyClipping();
+				this.placeDepthScale();
+				this.map.refresh();
+			})
+		);
 	}
 
 	public rebuildShader(): void {
@@ -482,8 +502,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			alpha: opacityToAlpha(get(this.opacity)),
 			hiddenMask: packHiddenMask(get(this.hiddenValues).get(property.name)),
 			shading: get(this.shading),
-			curtainHalfWidth: get(this.curtainThickness) / 2,
-			curtain: curtainShaderParts(this.curtainLine, this.cellGrid)
+			extension: this.curtain?.shaderParts()
 		});
 		this.map.refresh();
 	}
@@ -499,7 +518,7 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 			return;
 		}
 
-		const tip = curtainTip(this.curtainLine, get(this.curtainThickness) / 2, this.cellGrid);
+		const tip = this.curtain?.tip();
 
 		if (tip) {
 			this.depthScale.setPosition(tip.longitude, tip.latitude);
@@ -515,10 +534,5 @@ export class VoxelLayer extends CesiumLayer<Cesium.VoxelPrimitive> {
 		const nsMiddle = (min.y + max.y) / 2;
 
 		this.depthScale.setPosition(east, Math.min(Math.max(nsMiddle, southFace), northFace));
-	}
-
-	/** The cross-section line, or undefined for the full volume. */
-	private get curtainLine(): ReadonlyArray<Vertex> | undefined {
-		return this.crossSection ? get(this.crossSection.committed) : undefined;
 	}
 }

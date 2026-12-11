@@ -4,15 +4,24 @@ import type { ResolvedVoxelProperty } from "./voxel-legend";
 /** Brightness of a face that is turned fully away from the light */
 const SHADE_AMBIENT = 0.55;
 
+/** Extra uniforms and GLSL spliced into the shader as is, e.g. the cross-section curtain. */
+export type ShaderExtension = {
+	uniforms: Record<string, Cesium.UniformSpecifier>;
+	/** File-scope declarations */
+	helper: string;
+	/** Per-fragment code that may hide the sample, before the legend colours */
+	guard: string;
+};
+
+const NO_EXTENSION: ShaderExtension = { uniforms: {}, helper: "", guard: "" };
+
 export type CategoricalShaderInputs = {
 	property: ResolvedVoxelProperty;
 	/** Initial values of the uniforms; the layer updates them with setUniform. */
 	alpha: number;
 	hiddenMask: number;
 	shading: boolean;
-	curtainHalfWidth: number;
-	/** GLSL for the cross-section curtain, spliced in as is; empty without a line. */
-	curtain: { helper: string; guard: string };
+	extension?: ShaderExtension;
 };
 
 export function buildCategoricalShader({
@@ -20,8 +29,7 @@ export function buildCategoricalShader({
 	alpha,
 	hiddenMask,
 	shading,
-	curtain,
-	curtainHalfWidth
+	extension = NO_EXTENSION
 }: CategoricalShaderInputs): Cesium.CustomShader {
 	const noData = property.noData;
 	const noDataGuard =
@@ -53,20 +61,16 @@ export function buildCategoricalShader({
 				type: Cesium.UniformType.FLOAT,
 				value: shading ? 1.0 : 0.0
 			},
-			// Half the cross-section curtain thickness in metres
-			u_curtainHalfWidth: {
-				type: Cesium.UniformType.FLOAT,
-				value: curtainHalfWidth
-			}
+			...extension.uniforms
 		},
 		// 255.0 is the max UINT8 value, +0.5 for rounding to nearest int when flooring in GLSL
 		fragmentShaderText: `
-			${curtain.helper}
+			${extension.helper}
 			void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
 				int v = int(float(fsInput.metadata.${property.name}) * 255.0 + 0.5);
 				material.alpha = u_alpha;
 				${noDataGuard}
-				${curtain.guard}
+				${extension.guard}
 				// (1 << v) is the mask with only bit v on;
 				// & tests whether that bit is set ie category v is hidden.
 				if (v < 31 && (u_hiddenMask & (1 << v)) != 0) {

@@ -56,9 +56,9 @@ const isEditable = (target: EventTarget | null) =>
 
 /**
  * Turns Cesium's pointer events and the Escape and Enter keys into line
- * events, whatever the mode: what an event means is up to lineReducer. The
- * ground and the handles under the pointer are only looked up while the
- * state needs them. Returns the removal.
+ * events while the line is drawn or edited: what an event means is up to
+ * lineReducer. The ground and the handles under the pointer are only looked
+ * up while the state needs them. Returns the removal.
  */
 export function installLineInput(
 	scene: Cesium.Scene,

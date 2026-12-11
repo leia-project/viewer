@@ -1,12 +1,4 @@
-import {
-	derived,
-	get,
-	type Readable,
-	readonly,
-	type Unsubscriber,
-	writable,
-	type Writable
-} from "svelte/store";
+import { derived, get, type Readable, type Unsubscriber, writable, type Writable } from "svelte/store";
 import type { Map } from "$lib/map-cesium/map";
 import {
 	committedLine,
@@ -21,11 +13,9 @@ import {
 } from "./line";
 import { installLineInput, LineOverlay } from "./line-overlay";
 
-const active: Writable<VoxelCrossSection | null> = writable(null);
-
 /** The cross-section being drawn or edited, across all voxel layers. One at a
  *  time: starting another finishes it, so map clicks go to a single line. */
-export const activeCrossSection: Readable<VoxelCrossSection | null> = readonly(active);
+let active: VoxelCrossSection | null = null;
 
 const cursorFor = (state: LineState): string => {
 	if (state.mode === "drawing") {
@@ -57,29 +47,22 @@ export class VoxelCrossSection {
 	private map: Map;
 	private overlay: LineOverlay;
 	private unsubscribers: Array<Unsubscriber> = [];
+	/** Ends the session while the line is drawn or edited, see {@link startSession}. */
+	private endSessionHook: (() => void) | undefined;
 
 	constructor(map: Map) {
 		this.map = map;
-
-		const { scene } = map.viewer;
 		this.overlay = new LineOverlay(map);
-		const removeInput = installLineInput(scene, this.overlay, {
-			state: () => get(this.line),
-			dispatch: (event) => this.dispatch(event)
-		});
 
 		// Primitive values, so these only notify when they actually change.
-		const dragging = derived(this.line, isDragging);
 		const editing = derived(this.line, (s) => s.mode === "editing");
 		const busy = derived(this.line, (s) => s.mode === "drawing" || s.mode === "editing");
-		const cursor = derived(this.line, cursorFor);
 
 		// Svelte treats every object as changed, so the vertex arrays are compared
 		// by identity instead: the reducer keeps the same array while the line is
 		// unchanged, so pointer moves that change nothing are skipped.
 		let shown: ReadonlyArray<Vertex> | undefined;
 		let committed: ReadonlyArray<Vertex> | undefined;
-		let releaseClicks: (() => void) | undefined;
 
 		this.committed = derived<Readable<LineState>, ReadonlyArray<Vertex> | undefined>(
 			this.line,
@@ -95,8 +78,6 @@ export class VoxelCrossSection {
 		);
 
 		this.unsubscribers.push(
-			removeInput,
-
 			// The line on the globe, which follows a dragged vertex as it moves.
 			this.line.subscribe((state) => {
 				const vertices = shownVertices(state);
@@ -110,35 +91,71 @@ export class VoxelCrossSection {
 				const draft = draftSegment(state);
 				this.overlay.setDraft(draft?.[0], draft?.[1]);
 			}),
+			editing.subscribe((on) => this.overlay.setEditing(on)),
+			busy.subscribe((on) => (on ? this.startSession() : this.endSession()))
+		);
+	}
+
+	/**
+	 * While the line is drawn or edited, and only then, it takes the map's
+	 * input: pointer and key events, left clicks, the cursor and, while a
+	 * handle is held, the camera. Viewing or empty, a line ignores all input.
+	 */
+	private startSession(): void {
+		if (this.endSessionHook) {
+			return;
+		}
+
+		// Ended directly rather than through its done(): Svelte defers a store
+		// set made while subscribers run, so its cleanup would come after ours
+		// and reset the cursor.
+		const previous = active;
+		active = this;
+
+		if (previous && previous !== this) {
+			previous.endSession();
+			previous.done();
+		}
+
+		const { scene } = this.map.viewer;
+		const removeInput = installLineInput(scene, this.overlay, {
+			state: () => get(this.line),
+			dispatch: (event) => this.dispatch(event)
+		});
+		// The clicks place and move vertices, so feature info and the like
+		// shouldn't answer them too.
+		const releaseClicks = this.map.captureClicks();
+		const unsubscribers = [
 			// The camera stands still while a handle is held.
-			dragging.subscribe((held) => {
+			derived(this.line, isDragging).subscribe((held) => {
 				scene.screenSpaceCameraController.enableInputs = !held;
 			}),
-			editing.subscribe((on) => this.overlay.setEditing(on)),
-			busy.subscribe((on) => {
-				if (on) {
-					active.set(this);
-					// The clicks place and move vertices, so feature info and the
-					// like shouldn't answer them too.
-					releaseClicks ??= map.captureClicks();
-				} else {
-					releaseClicks?.();
-					releaseClicks = undefined;
-
-					if (get(active) === this) {
-						active.set(null);
-					}
-				}
-			}),
-			active.subscribe((current) => {
-				if (current && current !== this) {
-					this.done();
-				}
-			}),
-			cursor.subscribe((value) => {
-				scene.canvas.style.cursor = value;
+			derived(this.line, cursorFor).subscribe((cursor) => {
+				scene.canvas.style.cursor = cursor;
 			})
-		);
+		];
+
+		this.endSessionHook = () => {
+			removeInput();
+			releaseClicks();
+
+			for (const unsubscribe of unsubscribers) {
+				unsubscribe();
+			}
+
+			scene.screenSpaceCameraController.enableInputs = true;
+			scene.canvas.style.cursor = "";
+		};
+	}
+
+	/** Gives the input back; nothing without a session. */
+	private endSession(): void {
+		this.endSessionHook?.();
+		this.endSessionHook = undefined;
+
+		if (active === this) {
+			active = null;
+		}
 	}
 
 	/** Svelte stores re-notify on every set of an object, so only a state the
@@ -179,7 +196,7 @@ export class VoxelCrossSection {
 	}
 
 	public destroy(): void {
-		this.clear();
+		this.endSession();
 
 		for (const unsubscribe of this.unsubscribers) {
 			unsubscribe();
@@ -187,7 +204,5 @@ export class VoxelCrossSection {
 		this.unsubscribers = [];
 
 		this.overlay.destroy();
-		this.map.viewer.scene.screenSpaceCameraController.enableInputs = true;
-		this.map.viewer.scene.canvas.style.cursor = "";
 	}
 }
