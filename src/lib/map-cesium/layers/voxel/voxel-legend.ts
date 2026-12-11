@@ -17,7 +17,7 @@ export type VoxelCategory = { value: number; label: string; color: VoxelColor };
 // A nested legend, when the enum declares groups in its extras:
 //   enum.extras.groups = [{ id, label, parent? }]
 //   value.extras.parent = group id, value.extras.label = label within the group
-// Siblings are ordered by the lowest `extras.seq` in their subtree
+// Values are listed by `extras.order` (else by value), a group where its first value is
 export type VoxelLegendNode =
 	| { type: "group"; id: string; label: string; values: Array<number>; children: Array<VoxelLegendNode> }
 	| { type: "category"; label: string; category: VoxelCategory };
@@ -63,11 +63,17 @@ export function resolveProperties(
 			return { name: p.name, label, categories: [] };
 		}
 
-		const colored = enumValues.flatMap((v) => {
-			const color = v.extras?.color;
+		// In legend order: `extras.order` where the schema gives one, the value otherwise
+		const orderOf = (enumValue: Cesium.MetadataEnumValue) =>
+			typeof enumValue.extras?.order === "number" ? enumValue.extras.order : enumValue.value;
+		const colored = enumValues
+			.flatMap((enumValue) => {
+				const color = enumValue.extras?.color;
+				const label = enumValue.description ?? enumValue.name;
 
-			return isVoxelColor(color) ? [{ v, category: { value: v.value, label: v.description ?? v.name, color } }] : [];
-		});
+				return isVoxelColor(color) ? [{ enumValue, category: { value: enumValue.value, label, color } }] : [];
+			})
+			.sort((a, b) => orderOf(a.enumValue) - orderOf(b.enumValue));
 
 		return {
 			name: p.name,
@@ -83,7 +89,7 @@ type GroupDef = { id: string; label: string; parent?: string };
 
 function buildTree(
 	groupDefs: unknown,
-	colored: Array<{ v: Cesium.MetadataEnumValue; category: VoxelCategory }>
+	colored: Array<{ enumValue: Cesium.MetadataEnumValue; category: VoxelCategory }>
 ): Array<VoxelLegendNode> | undefined {
 	if (!Array.isArray(groupDefs) || !groupDefs.every(isGroupDef)) {
 		return undefined;
@@ -93,16 +99,17 @@ function buildTree(
 	// A node whose parent is not a known group goes at the top level
 	const parentOf = (parent: unknown) => (typeof parent === "string" && groupIds.has(parent) ? parent : undefined);
 
-	// The nodes directly under a group (or the top level), each with the seq
-	// it sorts by: its own, or for a group the lowest in its subtree
-	const nodesUnder = (parentId: string | undefined): Array<{ node: VoxelLegendNode; seq: number }> => {
+	// The nodes directly under a group (or the top level), each with its
+	// position in the legend order: a value's own, a group's first value's
+	const nodesUnder = (parentId: string | undefined): Array<{ node: VoxelLegendNode; position: number }> => {
 		const categories = colored
-			.filter(({ v }) => parentOf(v.extras?.parent) === parentId)
-			.map(({ v, category }) => ({
-				seq: typeof v.extras?.seq === "number" ? v.extras.seq : v.value,
+			.map((c, position) => ({ ...c, position }))
+			.filter(({ enumValue }) => parentOf(enumValue.extras?.parent) === parentId)
+			.map(({ enumValue, category, position }) => ({
+				position,
 				node: {
 					type: "category" as const,
-					label: typeof v.extras?.label === "string" ? v.extras.label : category.label,
+					label: typeof enumValue.extras?.label === "string" ? enumValue.extras.label : category.label,
 					category
 				}
 			}));
@@ -112,7 +119,7 @@ function buildTree(
 			.map((g) => ({ g, children: nodesUnder(g.id) }))
 			.filter(({ children }) => children.length > 0)
 			.map(({ g, children }) => ({
-				seq: Math.min(...children.map((c) => c.seq)),
+				position: Math.min(...children.map((c) => c.position)),
 				node: {
 					type: "group" as const,
 					id: g.id,
@@ -122,7 +129,7 @@ function buildTree(
 				}
 			}));
 
-		return [...categories, ...groups].sort((a, b) => a.seq - b.seq);
+		return [...categories, ...groups].sort((a, b) => a.position - b.position);
 	};
 
 	return nodesUnder(undefined).map((c) => c.node);
