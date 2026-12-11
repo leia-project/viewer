@@ -7,7 +7,9 @@ import type { LayerConfig } from "$lib/map-core/layer-config";
 import type { Map } from "../map";
 import { CesiumLayer } from "./cesium-layer";
 import { getCameraPositionFromBoundingSphere } from "../utils/layer-utils";
+import { getCartesian2 } from "../utils/geo-utils";
 import LayerControlGeoJson from "$lib/components/layer-controls/LayerControlGeoJSON/LayerControlGeoJSON.svelte";
+import { convertBillboardsToPoints } from "./geojson-points";
 
 interface GeoJSON {
 	type: string;
@@ -51,6 +53,10 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	public loaded: Promise<void> | undefined = undefined;
 	private layerControl!: CustomLayerControl;
 	private availableProperties: Array<GeoJSONpropertySummary> = [];
+	/** Reactive mirror of availableProperties, published once the (async) load
+	 * finishes scanning. Control ui binds to this so the style options appear then,
+	 * rather than capturing an empty list when the control mounts. */
+	public availablePropertiesStore: Writable<Array<GeoJSONpropertySummary>> = writable([]);
 	private hatchConditions: { [key: string]: string | number | Array<string | number> };
 	private boundingSphere: Cesium.BoundingSphere | undefined;
 
@@ -66,6 +72,7 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	);
 	private defaultLineWidth: number = 3;
 	private alpha: number = 1.0;
+	private rainfallPolygonColor: Cesium.ColorMaterialProperty = new Cesium.ColorMaterialProperty(Cesium.Color.LIGHTBLUE.withAlpha(0.5));
 
 	public colorGradientStart: Cesium.Color = Cesium.Color.BLUE;
 	public colorGradientEnd: Cesium.Color = Cesium.Color.RED;
@@ -88,9 +95,27 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 
 	public tools: Array<string>;
 
+	public activeFeature: Writable<any | undefined> = writable(undefined);
+	private clickedEntity: Cesium.Entity | undefined;
+	private featureItems: Array<{ entity: Cesium.Entity; feature: any }> = [];
+	private entityFeatureLookup: WeakMap<Cesium.Entity, any> = new WeakMap();
+	// Only layers filled through loadFeatures() (rain stress regions) get hover/click highlighting and fly-to;
+	// regular GeoJSON layers keep their default behaviour.
+	private interactive: boolean = false;
+	private currentHovered: any | undefined;
+	private currentActive: any | undefined;
+	private pendingMouseMove: any | undefined;
+	private mouseMoveFrame: number | undefined;
+
+	private _features: Array<any> = [];
+
 	private outlines: Cesium.CustomDataSource | undefined;
 	private outlineColor: Cesium.Color = Cesium.Color.BLACK;
 	private outlineWidth: number = 5;
+
+	public hoveredFeature: Writable<any> = writable(undefined);
+
+
 
 	constructor(map: Map, config: LayerConfig, data: object | undefined = undefined) {
 		super(map, config);
@@ -119,10 +144,174 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		this.extrusionSliderLabel = this.config.settings.tools?.extrude?.slider_label ?? undefined;
 
 		this.clampToGround = this.config.settings.clampToGround ?? true;
+
+		if (this.config.settings.style?.pointColor) {
+			this.defaultColorPoint = Cesium.Color.fromCssColorString(
+				this.config.settings.style.pointColor
+			);
+		}
+	}
+
+	set activeStore(value: Writable<any>) {
+		this.activeFeature = value;
+	}
+
+	public async loadFeatures(features: Array<any>): Promise<void> {
+		this._features = features;
+		const featureCollection = {
+			type: "FeatureCollection",
+			features: features
+		};
+
+		await this.source.load(featureCollection, {
+			fill: this.rainfallPolygonColor.getValue().color,
+			markerSymbol: '',
+			clampToGround: this.clampToGround
+		});
+
+		this.outlineWidth = 1;
+		this.addOutlines()
+		this.buildFeatureItems();
+		this.interactive = true;
+		this.applyHighlightMaterials();
+		if (this.map.viewer.dataSources.contains(this.source)) this.addMouseEvents();
+		this.loaded = Promise.resolve();
+		if (!this.config.cameraPosition) this.setDefaultCameraPosition();
+		this.source.show = true;
+		get(this.visible) ? this.show() : this.hide();
+		this.map.refresh();
+		this.zoomToLayer();
+	}
+
+	public zoomToLayer(): void {
+		if (this.config.cameraPosition) this.map.flyTo(this.config.cameraPosition);
+	}
+	
+	private buildFeatureItems(): void {
+		this.featureItems = [];
+		this.entityFeatureLookup = new WeakMap();
+		const entities = this.source.entities.values;
+		let entityIndex = 0;
+		for (const feature of this._features) {
+			const count = this.getEntityCountForFeature(feature);
+			for (let j = 0; j < count && entityIndex < entities.length; j++) {
+				this.featureItems.push({
+					entity: entities[entityIndex],
+					feature: feature
+				});
+				this.entityFeatureLookup.set(entities[entityIndex], feature);
+				entityIndex++;
+			}
+		}
+	}
+
+	/**
+	 * Gives every polygon a color driven by a CallbackProperty. A non-constant color is pushed to the
+	 * GPU as a per-instance attribute, whereas assigning a new material forces Cesium to re-tessellate
+	 * the (ground clamped) polygon, which makes hover/selection highlighting slow for large polygons.
+	 */
+	private applyHighlightMaterials(): void {
+		const baseColor = this.rainfallPolygonColor.getValue(Cesium.JulianDate.now()).color as Cesium.Color;
+		for (const item of this.featureItems) {
+			if (!item.entity.polygon) continue;
+			const feature = item.feature;
+			const scratch = new Cesium.Color();
+			const colorCallback = new Cesium.CallbackProperty(() => {
+				const isHoveredOrActive = feature === this.currentHovered || feature === this.currentActive;
+				return isHoveredOrActive
+					? Cesium.Color.clone(Cesium.Color.TRANSPARENT, scratch)
+					: baseColor.withAlpha(baseColor.alpha * this.alpha, scratch);
+			}, false);
+			item.entity.polygon.material = new Cesium.ColorMaterialProperty(colorCallback);
+		}
+		this.map.refresh();
+	}
+
+	private getEntityCountForFeature(feature: any): number {
+		if (!feature.geometry) return 1;
+		switch (feature.geometry.type) {
+			case 'MultiPolygon':
+			case 'MultiLineString':
+			case 'MultiPoint':
+				return feature.geometry.coordinates.length;
+			case 'GeometryCollection':
+				return feature.geometry.geometries.length;
+			default:
+				return 1;
+		}
+	}
+
+	private getFeatureFromMouseLocation(m: any): any | undefined {
+		return this.getFeatureAndEntityFromMouseLocation(m)?.feature;
+	}
+
+	private getFeatureAndEntityFromMouseLocation(m: any): { feature: any; entity: Cesium.Entity } | undefined {
+		const location = getCartesian2(m);
+		if (!location) return undefined;
+		const picked = this.map.viewer.scene.pick(location);
+		if (!picked?.id) return undefined;
+		const entity = picked.id as Cesium.Entity;
+		if (!this.source.entities.contains(entity)) return undefined;
+		const feature = this.entityFeatureLookup.get(entity);
+		if (!feature) return undefined;
+		return { feature: feature, entity: entity };
+	}
+
+	// scene.pick renders an offscreen pick pass, so only pick once per animation frame
+	private moveHandle = (m: any) => {
+		this.pendingMouseMove = m;
+		if (this.mouseMoveFrame !== undefined) return;
+		this.mouseMoveFrame = requestAnimationFrame(() => {
+			this.mouseMoveFrame = undefined;
+			const feature = this.getFeatureFromMouseLocation(this.pendingMouseMove);
+			if (feature !== get(this.hoveredFeature)) this.hoveredFeature.set(feature);
+			this.map.container.style.cursor = feature ? "pointer" : "default";
+		});
+	}
+
+	private leftClickHandle = (m: any) => {
+		const result = this.getFeatureAndEntityFromMouseLocation(m);
+		if (result && result.feature !== get(this.activeFeature)) {
+			this.clickedEntity = result.entity;
+			this.activeFeature.set(result.feature);
+		}
+	}
+
+	private addMouseEvents(): void {
+		this.removeMouseEvents();
+		this.map.on("mouseLeftClick", this.leftClickHandle);
+		this.map.on("mouseMove", this.moveHandle);
+	}
+
+	private removeMouseEvents(): void {
+		this.map.off("mouseLeftClick", this.leftClickHandle);
+		this.map.off("mouseMove", this.moveHandle);
+		if (this.mouseMoveFrame !== undefined) cancelAnimationFrame(this.mouseMoveFrame);
+		this.mouseMoveFrame = undefined;
 	}
 
 	private addListeners(): void {
+		this.unsubscribers.forEach((unsubscriber) => unsubscriber());
+		this.unsubscribers = [];
 		this.unsubscribers.push(
+			this.hoveredFeature.subscribe((feature) => {
+				this.currentHovered = feature;
+				this.map.refresh();
+			}),
+			this.activeFeature.subscribe((feature) => {
+				this.currentActive = feature;
+				this.map.refresh();
+				if (feature && this.interactive) {
+					const entities = this.featureItems.filter(i => i.feature === feature).map(i => i.entity);
+					if (entities.length > 0) {
+						const target = this.clickedEntity && entities.includes(this.clickedEntity)
+							? this.clickedEntity
+							: undefined;
+						this.flyToFeature(target, entities);
+					}
+				}
+				this.clickedEntity = undefined;
+			}),
 			this.style.subscribe((property: string) => {
 				if (property && this.loaded) this.setStyle(property);
 			}),
@@ -143,6 +332,7 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		await this.loaded;
 		await this.map.viewer.dataSources.add(this.source);
 		this.addListeners();
+		if (this.interactive) this.addMouseEvents();
 		this.setAvailableProperties();
 		this.setStyle(get(this.style));
 		get(this.visible) ? this.show() : this.hide();
@@ -156,7 +346,10 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	public removeFromMap(): void {
 		this.removeControl();
 		this.unsubscribers.forEach((unsub) => unsub());
+		this.removeMouseEvents();
 		this.availableProperties = [];
+		this.availablePropertiesStore.set([]);
+		this.featureItems = [];
 		this.source.entities.removeAll();
 		this.outlines?.entities.removeAll();
 		this.map.viewer.dataSources.remove(this.source, true);
@@ -204,20 +397,61 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 
 		// workaround for outlines, which Cesium does not render correctly
 		if (this.config.settings.style?.stroke) {
-			if (this.config.settings.style?.strokeWidth)
-				this.outlineWidth = this.config.settings.style.stroke ?? this.defaultLineWidth;
-			if (this.config.settings.style?.stroke)
+			if (this.config.settings.style?.strokeWidth) {
+				this.outlineWidth = this.config.settings.style.strokeWidth ?? this.defaultLineWidth;
+			}
+			if (this.config.settings.style?.stroke) {
 				this.outlineColor = Cesium.Color.fromCssColorString(this.config.settings.style.stroke);
+			}
 			this.addOutlines();
 		}
+
+		this.convertPoints();
+	}
+
+	/**
+	 * With `style.pointSize`, point features become circles in the layer's point colour
+	 * and outline. `clampToTerrain` pins them to the terrain provider only, so they stay
+	 * on the ground next to 3D Tiles layers; otherwise `clampToGround` applies.
+	 */
+	private convertPoints(): void {
+		const style = this.config.settings.style;
+		if (typeof style !== "object" || style.pointSize == null) {
+			return;
+		}
+
+		const getHeightReference = () => {
+			if (this.config.settings.clampToTerrain) {
+				return Cesium.HeightReference.CLAMP_TO_TERRAIN;
+			}
+			if (this.clampToGround) {
+				return Cesium.HeightReference.CLAMP_TO_GROUND;
+			}
+			return Cesium.HeightReference.NONE;
+		};
+
+		convertBillboardsToPoints(this.source, {
+			pixelSize: style.pointSize,
+			color: this.defaultColorPoint.withAlpha(this.alpha),
+			outlineColor: this.outlineColor.withAlpha(this.alpha),
+			outlineWidth: style.stroke ? this.outlineWidth : 0,
+			heightReference: getHeightReference()
+		});
 	}
 
 	private setAvailableProperties(): void {
+		// When settings.styleableProperties is set, only those properties are offered
+		// in the styling dropdown (in the given order). Otherwise every property is
+		// listed, sorted alphabetically. Curating this avoids meaningless options like
+		// bro_id and raw date strings that would explode into hundreds of categories.
+		const allowed: Array<string> | undefined = this.config.settings.styleableProperties;
+
 		const entities = this.source.entities.values;
 		for (let i = 0; i < entities.length; i++) {
 			const entity = entities[i];
 			const properties = entity.properties?.getValue(this.map.viewer.clock.currentTime);
 			for (const property in properties) {
+				if (allowed && !allowed.includes(property)) continue;
 				const propertyValue = properties[property];
 				const propertyType = typeof propertyValue;
 				const idx = this.availableProperties.findIndex((p) => p.propertyName === property);
@@ -229,15 +463,24 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 				}
 			}
 		}
-		// Sort everything alphabetically:
 		this.availableProperties.forEach((p) => p.propertyValues?.sort());
-		this.availableProperties.sort((a, b) => {
-			let x = a.propertyName.toLowerCase();
-			let y = b.propertyName.toLowerCase();
-			if (x < y) return -1;
-			if (x > y) return 1;
-			return 0;
-		});
+		if (allowed) {
+			// Preserve the curated config order.
+			this.availableProperties.sort(
+				(a, b) => allowed.indexOf(a.propertyName) - allowed.indexOf(b.propertyName)
+			);
+		} else {
+			// Sort everything alphabetically:
+			this.availableProperties.sort((a, b) => {
+				let x = a.propertyName.toLowerCase();
+				let y = b.propertyName.toLowerCase();
+				if (x < y) return -1;
+				if (x > y) return 1;
+				return 0;
+			});
+		}
+
+		this.availablePropertiesStore.set([...this.availableProperties]);
 	}
 
 	private addNumberProperty(property: string, propertyValue: number, idx: number): void {
@@ -272,12 +515,18 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 				propertyType: "string"
 			});
 		} else {
-			if (!this.availableProperties[idx].propertyValues?.includes(propertyValue))
+			if (!this.availableProperties[idx].propertyValues?.includes(propertyValue)) {
 				this.availableProperties[idx].propertyValues?.push(propertyValue);
+			}
 		}
 	}
 
 	public setStyle(property: string): void {
+		// Interactive layers get their colors from callback properties (see applyHighlightMaterials)
+		if (this.interactive) {
+			this.map.refresh();
+			return;
+		}
 		this.defaultColorPolygon = new Cesium.ColorMaterialProperty(
 			this.defaultColorPolygon
 				.getValue(this.map.viewer.clock.currentTime)
@@ -316,16 +565,31 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		this.forceRandomColors = false;
 	}
 
+	/**
+	 * Render now and again after the next frame: clamped points pick up a restyle
+	 * a frame late, so with requestRenderMode a single render leaves stale colours
+	 * until the camera moves.
+	 */
+	private refreshAfterRestyle(): void {
+		this.map.refresh();
+		const scene = this.map.viewer.scene;
+		const unlisten = scene.postRender.addEventListener(() => {
+			unlisten();
+			this.map.refresh();
+		});
+	}
+
 	private setDefaultStyle(): void {
 		const entities = this.source.entities.values;
 		for (let i = 0; i < entities.length; i++) {
 			const entity = entities[i];
-			if (entity.point)
-				entity.point.color = new Cesium.ColorMaterialProperty(
+			if (entity.point) {
+				entity.point.color = new Cesium.ConstantProperty(
 					this.defaultColorPoint.withAlpha(this.alpha)
 				);
-			else if (entity.polyline) entity.polyline.material = this.defaultColorLine;
-			else if (entity.polygon) {
+			} else if (entity.polyline) {
+				entity.polyline.material = this.defaultColorLine;
+			} else if (entity.polygon) {
 				const colorProp = entity.properties?.fill
 					? new Cesium.ColorMaterialProperty(
 							Cesium.Color.fromCssColorString(entity.properties?.fill.getValue()).withAlpha(
@@ -336,7 +600,7 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 				this.setPolygonMaterial(entity, colorProp);
 			}
 		}
-		this.map.refresh();
+		this.refreshAfterRestyle();
 	}
 
 	private setCustomStyle(): void {
@@ -344,11 +608,12 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		for (let i = 0; i < entities.length; i++) {
 			const entity = entities[i];
 			if (entity.point)
-				entity.point.color = new Cesium.ColorMaterialProperty(
+				entity.point.color = new Cesium.ConstantProperty(
 					this.defaultColorPoint.withAlpha(this.alpha)
 				);
-			else if (entity.polyline) entity.polyline.material = this.defaultColorLine;
-			else if (entity.polygon) {
+			else if (entity.polyline) {
+				entity.polyline.material = this.defaultColorLine;
+			} else if (entity.polygon) {
 				const colorProp = this.config.settings.style?.fill
 					? new Cesium.ColorMaterialProperty(
 							Cesium.Color.fromCssColorString(this.config.settings.style.fill).withAlpha(this.alpha)
@@ -357,7 +622,7 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 				this.setPolygonMaterial(entity, colorProp);
 			}
 		}
-		this.map.refresh();
+		this.refreshAfterRestyle();
 	}
 
 	private setPolygonMaterial(
@@ -410,11 +675,15 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 				styledColor = new Cesium.ColorMaterialProperty(color.withAlpha(this.alpha));
 			}
 			const newColor = styledColor ?? this.colorUnselected;
-			if (entity.point) entity.point.color = newColor;
-			else if (entity.polyline) entity.polyline.material = newColor;
-			else if (entity.polygon) this.setPolygonMaterial(entity, newColor);
+			if (entity.point) {
+				entity.point.color = newColor.color;
+			} else if (entity.polyline) {
+				entity.polyline.material = newColor;
+			} else if (entity.polygon) {
+				this.setPolygonMaterial(entity, newColor);
+			}
 		}
-		this.map.refresh();
+		this.refreshAfterRestyle();
 	}
 
 	private makeNumberLegend(min: number, max: number, steps: number = 10): void {
@@ -440,10 +709,17 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	private setStringStyle(property: GeoJSONpropertySummary): GeoJSONlegend | undefined {
 		// Make legend
 		if (!property.propertyValues) return;
+		// Fixed palette per value from settings.styleColors[propertyName]; values not in
+		// the map fall back to a (darkened) random colour so the map never breaks.
+		const colorMap: Record<string, string> | undefined =
+			this.config.settings.styleColors?.[property.propertyName];
 		const legend: GeoJSONlegend = [];
 		for (let i = 0; i < property.propertyValues.length; i++) {
-			const color = this.getStringStyleColor(property.propertyName, property.propertyValues[i]);
-			legend.push({ color: color.toCssColorString(), label: property.propertyValues[i] });
+			const value = property.propertyValues[i];
+			const cssColor = colorMap?.[value]
+				? colorMap[value]
+				: this.getStringStyleColor(property.propertyName, value).toCssColorString();
+			legend.push({ color: cssColor, label: value });
 			if (i > this.maxLengthLegend - 2) break;
 		}
 		// Color entities according to legend
@@ -463,13 +739,13 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 				}
 			}
 			const newColor = styledColor ?? this.colorUnselected;
-			if (entity.point) entity.point.color = newColor;
+			if (entity.point) entity.point.color = newColor.color;
 			else if (entity.polyline) entity.polyline.material = newColor;
 			else if (entity.polygon) this.setPolygonMaterial(entity, newColor);
 		}
 		// Update
 		this.legend.set(legend);
-		this.map.refresh();
+		this.refreshAfterRestyle();
 	}
 
 	private getStringStyleColor(propertyName: string, value: string): Cesium.Color {
@@ -534,8 +810,16 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 	}
 
 	private updateOutlineOpacity(): void {
-		if (!this.outlines) return;
-		const newColor = new Cesium.ColorMaterialProperty(this.outlineColor.withAlpha(this.alpha));
+		const outlineColor = this.outlineColor.withAlpha(this.alpha);
+		for (const entity of this.source.entities.values) {
+			if (entity.point) {
+				entity.point.outlineColor = new Cesium.ConstantProperty(outlineColor);
+			}
+		}
+		if (!this.outlines) {
+			return;
+		}
+		const newColor = new Cesium.ColorMaterialProperty(outlineColor);
 		const entities = this.outlines.entities.values;
 		for (let i = 0; i < entities.length; i++) {
 			const entity = entities[i];
@@ -548,8 +832,9 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 		this.layerControl.component = LayerControlGeoJson;
 		this.layerControl.props = {
 			layer: this,
-			properties: this.availableProperties,
-			defaultStyle: get(this.style) === "custom" ? "custom" : "default"
+			properties: this.availablePropertiesStore,
+			defaultStyle: get(this.style) === "custom" ? "custom" : "default",
+			propertyLabels: this.config.settings.propertyLabels ?? {}
 		};
 		this.addCustomControl(this.layerControl);
 	}
@@ -637,5 +922,31 @@ export class GeoJsonLayer extends CesiumLayer<Cesium.GeoJsonDataSource> {
 			}
 		}
 		this.map.refresh();
+	}
+
+	public flyToFeature(_clickedEntity: Cesium.Entity | undefined, allEntities: Cesium.Entity[]): void {
+		if (allEntities.length === 0) return;
+
+		// Always compute combined bounding sphere from all entities (entire MultiPolygon)
+		const allPositions: Cesium.Cartesian3[] = [];
+		for (const entity of allEntities) {
+			if (entity.polygon) {
+				const hierarchy = entity.polygon.hierarchy?.getValue(this.map.viewer.clock.currentTime);
+				if (hierarchy) allPositions.push(...hierarchy.positions);
+			}
+		}
+		if (allPositions.length > 0) {
+			const boundingSphere = Cesium.BoundingSphere.fromPoints(allPositions);
+			const range = boundingSphere.radius * 2.5;
+			this.map.viewer.camera.flyToBoundingSphere(boundingSphere, {
+				duration: 0.5,
+				offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-60), range)
+			});
+		} else {
+			this.map.viewer.flyTo(allEntities[0], {
+				duration: 0.5,
+				offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-60), 0)
+			});
+		}
 	}
 }

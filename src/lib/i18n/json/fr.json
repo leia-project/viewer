@@ -92,6 +92,16 @@
                 "headingMeasureDepth": "Mesurer la profondeur",
                 "measureDepthDescription": "Pour mesurer la profondeur de l'eau à un endroit précis, activez le bouton 'Mesurer la profondeur' puis cliquez sur une zone inondée à l'endroit souhaité. L'outil ne peut être utilisé que lorsque vous êtes zoomé, car la hauteur du terrain est alors correctement chargée."
             },
+            "rainStress": {
+                "headingFloodOpen": "Ouvrir {title}",
+                "headingUsingFlood": "Utilisation de {title}",
+                "description": "{title} vous permet de simuler et d'analyser les inondations caus?es par des pr?cipitations extr?mes dans la r?gion.",
+                "openFlood": "Pour ouvrir l'outil, cliquez sur le bouton ''{title}'' sur le c?t? gauche.",
+                "floodBreachDescription": "S?lectionnez d'abord une r?gion en cliquant sur une r?gion sur la carte. Ceci servira de point de d?part pour la simulation d'inondation.",
+                "floodMenuDescription": "Utilisez ensuite les diff?rentes options de l'outil pour personnaliser et ex?cuter la simulation. Choisissez d'abord le sc?nario souhait?, par exemple 1:3000 ans. Vous pouvez ensuite utiliser le 'curseur de temps' pour jouer le sc?nario. Utilisez le bouton 'Jouer' pour que le sc?nario se d?roule automatiquement, ou utilisez les fl?ches pour visualiser l'inondation ?tape par ?tape.",
+                "headingMeasureDepth": "Mesurer la profondeur",
+                "measureDepthDescription": "Pour mesurer la profondeur de l'eau ? un endroit pr?cis, activez le bouton 'Mesurer la profondeur' puis cliquez sur une zone inond?e ? l'endroit souhait?. L'outil ne peut ?tre utilis? que lorsque vous ?tes zoom?, car la hauteur du terrain est alors correctement charg?e."
+            },
             "stories": {
                 "description": "Affichez avec le module {title} des visites préfabriquées qui racontent une histoire.",
                 "headingOpenStories": "Ouvrir {title}",
@@ -247,11 +257,13 @@
         "backgroundControls": {
             "opacity": "Opacité du Globe",
             "terrain": "Terrain",
+            "verticalExaggeration": "Exagération verticale",
             "subsurfaceExaggeration": "Exagération du sous-sol"
         },
         "voxel": {
             "property": "Propriété",
             "legend": "Légende",
+            "shading": "Ombrage des faces",
             "slicing": "Découpage",
             "westEast": "Ouest–Est",
             "southNorth": "Sud–Nord",
@@ -297,6 +309,19 @@
             "noData": "Pas de données, appuyez sur un objet pour plus d'informations",
             "attribute": "Attribut",
             "value": "Valeur",
+            "yes": "Oui",
+            "no": "Non",
+            "bro": {
+                "graphTab": "Graphique",
+                "dataTab": "Données",
+                "graphType": "Type de graphique",
+                "layers": "Couches",
+                "loading": "Récupération des données BRO...",
+                "loadError": "Échec de la récupération des données BRO",
+                "graphError": "Échec de la récupération du graphique BRO",
+                "retry": "Réessayer",
+                "broloket": "Voir dans BROloket"
+            },
             "link": "Lien",
             "open": "Ouvrir",
             "noPdfViewer": "Aucune visionneuse PDF en ligne installée"
@@ -345,6 +370,7 @@
             "skyAtmosphere": "Sky Atmosphere",
             "FPSCounter": "Compteur FPS",
             "inspector": "Inspecteur de Carreaux",
+            "voxelInspector": "Inspecteur de Voxels",
             "coordinates": "Coordonnés",
             "cameraPosition": "Position de da Caméra",
             "dragAndDropFiles": "Glisser-Déposer des Fichiers",
@@ -420,6 +446,17 @@
             "searchBreach": "Recherche d'une brèche",
             "timeSlider": "Curseur de temps"
         },
+        "rainStress": {
+            "label": "Pr?cipitations extr?mes",
+            "chosenRegion": "R?gion choisie",
+            "noRegionSelected": "Aucune r?gion s?lectionn?e",
+            "otherRegions": "Autres r?gions",
+            "searchRegion": "Rechercher une r?gion",
+            "noResults": "Pas de r?sultats",
+            "scenario": "Sc?nario",
+            "scenarioItem": "{amount}mm en 48 heures",
+            "hourSinceRainfall": "heures depuis l'averse"
+        },
         "isochrones": {
             "label": "Isochrones",
             "reset": "Réinitialiser",
@@ -429,6 +466,8 @@
             "enterApiKey": "Entrez la clé API GeodanMaps ici...",
             "calculate": "Calculer les isochrones",
             "calculating": "Calcul en cours...",
+            "loadingData": "Chargement des données du plan...",
+            "calculationFailed": "Le calcul a échoué, consultez le journal pour plus d'informations",
             "totalPopulation": "Total de nouveaux résidents",
             "legendTitle": "Légende",
             "settlementPercentages": "Répartition des établissements"

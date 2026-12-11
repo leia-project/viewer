@@ -11,6 +11,7 @@
     import TabMovement from './Tabs/TabMovement.svelte';
     import TabLibrary from './Tabs/TabLibrary.svelte';
     import TabFlooding from "./Tabs/TabFlooding.svelte";
+    import TabRainStress from "./Tabs/TabRainStress.svelte";
     import TabStories from "./Tabs/TabStories.svelte";
     import TabIsochrones from "./Tabs/TabIsochrones.svelte";
     import TabZonalStatistics from "./Tabs/TabZonalStatistics.svelte";
@@ -61,6 +62,7 @@
 
         const toolTabs: IToolTab[] = [
             { id: "flooding", component: TabFlooding },
+            { id: "rainStress", component: TabRainStress },
             { id: "stories", component: TabStories, props: storyProps(configs) },
             { id: "isochrones", component: TabIsochrones },
             { id: "zonalStatistics", component: TabZonalStatistics }
