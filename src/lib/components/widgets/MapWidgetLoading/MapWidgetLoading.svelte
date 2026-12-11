@@ -78,6 +78,7 @@
 		border: none; /* Needed for Firefox */
 		background:  transparent;
 		-webkit-appearance: none;
+		appearance: none;
 	}
 	.progress::-webkit-progress-bar {
 		background-color: transparent;

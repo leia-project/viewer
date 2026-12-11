@@ -141,7 +141,7 @@ export class IconLayer<F> extends CustomLayer {
 	}
 
 	public zoomToLayer(): void {
-		this.map.flyTo(this.config.cameraPosition);
+		if (this.config.cameraPosition) this.map.flyTo(this.config.cameraPosition);
 	}
 
 	public flyToFeature(feature: F): void {

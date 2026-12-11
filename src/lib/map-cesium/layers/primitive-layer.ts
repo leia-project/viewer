@@ -30,7 +30,7 @@ export abstract class PrimitiveLayer extends CesiumLayer<Cesium3DTileset> {
 		}
 
 		try {
-			this.source = this.source && this.source.destroy();
+			if (this.source) this.source.destroy();
 		} catch (error) {
 			return;
 		}

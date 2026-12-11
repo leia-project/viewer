@@ -1,8 +1,9 @@
 <script lang="ts">
     import { getContext } from "svelte";
-    import { writable, get, type Writable } from "svelte/store";
+    import { writable, get, type Readable, Writable } from "svelte/store";
     import { _ } from "svelte-i18n";
-    import { RadioButtonGroup, RadioButton, Accordion } from "carbon-components-svelte";  
+    import { RadioButtonGroup, RadioButton, Accordion, Button } from "carbon-components-svelte";  
+    import { Add } from "carbon-icons-svelte";
 
     import { LayerManagerGroup } from "$lib/map-core/layer-manager-group"
     import { LayerConfigGroup } from "$lib/map-core/layer-config-group";
@@ -15,7 +16,13 @@
     import LayerControl from "./MapToolLayerControl.svelte";
     import CesiumBackgroundControls from "./CesiumBackgroundControls.svelte";
 
-    const { registerTool, selectedTool } = getContext<any>("mapTools");
+    const { registerTool, selectedTool, tools, openTool } = getContext<{
+        registerTool: (tool: MapToolMenuOption) => void;
+        selectedTool: Readable<MapToolMenuOption | undefined>;
+        tools: Readable<Array<MapToolMenuOption>>;
+        openTool: (id: string) => boolean;
+    }>("mapTools");
+    const LIBRARY_TOOL_ID = "layerLibrary";
 
     export let id: string;
     export let label: string;
@@ -124,6 +131,9 @@
     $: layersWithoutGroup = $layers.filter((layer) => layer.config.groupId === undefined || layer.config.groupId === "");
     $: dragDroppedFiles = $layers.filter((layer) => layer.config.settings?.dragDropped ?? false);
     $: backgroundLayers = $layers.filter((layer) => layer.config.isBackground);
+    // Everything that is not a background layer or a "My data" layer is listed under the thematic layers.
+    $: hasThematicLayers = $layers.some((layer) => !layer.config.isBackground && layer.config.groupId !== "myData");
+    $: libraryTool = $tools.find((t) => t.id === LIBRARY_TOOL_ID);
 
 </script>
 
@@ -151,6 +161,19 @@
 		<div class="bx--label thematic-label">
 			{$_("tools.layerManager.thematicLayers")}
 		</div>
+        {#if !hasThematicLayers}
+            <div class="empty-state">
+                <p class="label-01">{$_("tools.layerManager.noThematicLayers")}</p>
+                {#if libraryTool}
+                    <p class="label-01">
+                        {$_("tools.layerManager.noThematicLayersHint", { values: { title: $_(libraryTool.label) } })}
+                    </p>
+                    <Button kind="tertiary" size="small" icon={Add} on:click={() => openTool(LIBRARY_TOOL_ID)}>
+                        {$_("tools.layerManager.addLayers")}
+                    </Button>
+                {/if}
+            </div>
+        {/if}
         <LayerManagerGroups {library} {groups} />
 
         {#if layersWithoutGroup.length}
@@ -204,6 +227,16 @@
 	.thematic-label {
 		margin-top: var(--cds-spacing-05);
 	}
+
+    .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--cds-spacing-03);
+        padding: var(--cds-spacing-05);
+        border: 1px dashed var(--cds-ui-04, var(--cds-border-strong));
+        color: var(--cds-text-01);
+    }
 
     :global(.layer-group-accordion) {
         width: 100%;

@@ -7,6 +7,7 @@
     import type { MapToolMenuOption } from "./MapToolMenuOption";
     import ToolButton from "./MapToolButton.svelte";
     import MapToolHeader from "./MapToolHeader.svelte";
+    import { HELP_TOOL_ID, hasToolHelp } from "./MapToolHelp/help-topics";
 
 
     export let expanded: boolean = false;
@@ -21,6 +22,7 @@
     let toolContentContainer: HTMLElement;
     let widthUnsubscribe: Unsubscriber | undefined;
     $: expandCollapseText = expanded ? collapseText : expandText;
+    $: helpAvailable = $tools.some((t) => t.id === HELP_TOOL_ID);
 
     // If the map is set, pass settings to tool if present
     map.configLoaded.subscribe((loaded) => {
@@ -124,8 +126,25 @@
             return toolContentContainer;
         },
         map,
-        selectedTool
+        selectedTool,
+        tools: { subscribe: tools.subscribe },
+        openTool
     });
+
+    /**
+     * Opens a registered tool as if its menu button was clicked, without closing it when it is already open.
+     * `detail` is passed to the tool's click handler. Returns false when no such tool is registered.
+     */
+    function openTool(id: string, detail: Record<string, unknown> = {}): boolean {
+        const tool = $tools.find((t) => t.id === id);
+        if (!tool) return false;
+
+        if (tool.openMenuOnClick) {
+            selectedTool.set(tool);
+        }
+        tool.fireClick(new CustomEvent("toolOpen", { detail: { source: "openTool", ...detail } }));
+        return true;
+    }
 
     function selectTool(event: CustomEvent<any>, tool: MapToolMenuOption): void {
         if (tool.openMenuOnClick) {
@@ -192,6 +211,10 @@
         {#if $selectedTool !== undefined}
             <MapToolHeader
                 tool={$selectedTool}
+                showHelp={helpAvailable && hasToolHelp($selectedTool.id)}
+                on:help={() => {
+                    if ($selectedTool) openTool(HELP_TOOL_ID, { helpToolId: $selectedTool.id });
+                }}
                 on:close={() => {
                     selectedTool.set(undefined);
                 }}

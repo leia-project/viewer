@@ -164,7 +164,8 @@ export default class FlyCamera {
 		this.POVActive = true;
 		this.enabled = true;
 		
-		document.getElementById("navfooter").style.visibility = "hidden";
+		const navfooter = document.getElementById("navfooter");
+		if (navfooter) navfooter.style.visibility = "hidden";
 		this.createGuide();
 	}
 
@@ -178,7 +179,8 @@ export default class FlyCamera {
 		  
 		//wait out the pointerlock restriction without errors
 		setTimeout(() => {
-			document.getElementById("navfooter").style.visibility = "visible";
+			const navfooter = document.getElementById("navfooter");
+			if (navfooter) navfooter.style.visibility = "visible";
 			document.getElementById("povGuide")?.remove();
 		}, 1000);
 
@@ -211,9 +213,11 @@ export default class FlyCamera {
 		this.POVActive = true;
 		document.body.style.cursor = "grab";
 
-		walkModeButton.style.backgroundColor = "#4c4c4c";
-		walkModeButton.style.borderTop = "1px solid white";
-		walkModeButton.style.borderBottom = "1px solid white";
+		if (walkModeButton) {
+			walkModeButton.style.backgroundColor = "#4c4c4c";
+			walkModeButton.style.borderTop = "1px solid white";
+			walkModeButton.style.borderBottom = "1px solid white";
+		}
 
 
 
@@ -225,11 +229,9 @@ export default class FlyCamera {
 	}
 
 	public toggleGuide() {
-		if(document.getElementById("povGuide") && document.getElementById("povGuide")?.style.visibility == "visible") {
-			document.getElementById("povGuide").style.visibility = "hidden";
-		} else {
-			document.getElementById("povGuide").style.visibility = "visible";
-		}
+		const guide = document.getElementById("povGuide");
+		if (!guide) return;
+		guide.style.visibility = guide.style.visibility == "visible" ? "hidden" : "visible";
 		
 	}
 
@@ -288,7 +290,7 @@ export default class FlyCamera {
 		let targetPosition = Cesium.Cartesian3.clone(Cesium.Cartesian3.ZERO);
 		const smoothfactor = 0.4;
 
-		movingEntity.position = new Cesium.CallbackProperty(() => {
+		movingEntity.position = new Cesium.CallbackPositionProperty(() => {
 			const distance = Cesium.Cartesian3.distance(currentPosition, targetPosition);
 			const epsilon = 0.001;
 
@@ -342,8 +344,12 @@ export default class FlyCamera {
 		this.viewer.entities.removeById("CursorBoard");
 		this.viewer.scene.requestRenderMode = this.requestingRender;
 		this.viewer.scene.requestRender();
-		document.getElementById("walkModeButton").style.backgroundColor = document.getElementById("navfooter")?.style.backgroundColor;
-		document.getElementById("walkModeButton").style.border = document.getElementById("navfooter")?.style.border;
+		const walkModeButton = document.getElementById("walkModeButton");
+		const navfooter = document.getElementById("navfooter");
+		if (walkModeButton) {
+			walkModeButton.style.backgroundColor = navfooter?.style.backgroundColor ?? "";
+			walkModeButton.style.border = navfooter?.style.border ?? "";
+		}
 
 
 

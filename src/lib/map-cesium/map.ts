@@ -49,7 +49,7 @@ export class Map extends MapCore {
 			return;
 		}
 		
-		const cesiumSettings = this.toolSettings.find((t) => t.id === "cesium");
+		const cesiumSettings = this.toolSettings.find((t: { id: string }) => t.id === "cesium");
 		if (cesiumSettings) {
 			this.options.loadFromConfig(cesiumSettings.settings);
 		}
@@ -305,7 +305,7 @@ export class Map extends MapCore {
 
 		// sky, rendering settings
 		viewer.scene.globe.baseColor = Cesium.Color.WHITE;
-		viewer.scene.skyAtmosphere.show = get(this.options.skyAtmosphere);
+		if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = get(this.options.skyAtmosphere);
 		viewer.scene.fog.enabled = get(this.options.fog);
 		//viewer.scene.fog.density = 0.005;
 

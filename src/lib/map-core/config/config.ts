@@ -5,10 +5,10 @@ import { convertGeoadminDocument } from "./gm-config";
 import { ConfigSettings } from "$lib/app/config-settings";
 
 export class Config extends Dispatcher {
-    public name: string;
+    public name!: string;
     public viewer: any;
-    public layerConfigs: Array<LayerConfig>; // flat
-    public layerConfigGroups: Array<LayerConfigGroup>; //flat
+    public layerConfigs!: Array<LayerConfig>; // flat
+    public layerConfigGroups!: Array<LayerConfigGroup>; //flat
     public tools: any;
 
     constructor() {

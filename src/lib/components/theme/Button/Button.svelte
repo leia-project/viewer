@@ -2,7 +2,6 @@
     // TimE: Override default carbon button to remove tooltip on icon only button with no iconDescription
 
     /**
-     * @extends {"carbon-components-svelte/ButtonSkeleton.svelte"} ButtonSkeletonProps
      * @restProps {button | a | div}
      * @slot {{ props: { role: "button"; type?: string; tabindex: any; disabled: boolean; href?: string; class: string; [key: string]: any; } }}
      */
@@ -29,13 +28,13 @@
 
     /**
      * Specify the icon to render
-     * @type {typeof import("svelte").SvelteComponent}
+     * @type {typeof import("svelte").SvelteComponent | undefined}
      */
     export let icon = undefined;
 
     /**
      * Specify the ARIA label for the button icon
-     * @type {string}
+     * @type {string | undefined}
      */
     export let iconDescription = undefined;
 
@@ -66,17 +65,26 @@
 
     /**
      * Set the `href` to use an anchor link
-     * @type {string}
+     * @type {string | undefined}
      */
     export let href = undefined;
 
-    /** Specify the tabindex */
-    export let tabindex = "0";
+    /**
+     * Specify the tabindex
+     * @type {number}
+     */
+    export let tabindex = 0;
 
-    /** Specify the `type` attribute for the button element */
+    /**
+     * Specify the `type` attribute for the button element
+     * @type {"button" | "submit" | "reset"}
+     */
     export let type = "button";
 
-    /** Obtain a reference to the HTML element */
+    /**
+     * Obtain a reference to the HTML element
+     * @type {HTMLElement | null}
+     */
     export let ref = null;
 
     import { getContext } from "svelte";
@@ -98,8 +106,7 @@
         class: [
             "bx--btn",
             expressive && "bx--btn--expressive",
-            ((size === "small" && !expressive) || (size === "sm" && !expressive) || (size === "small" && !expressive)) && "bx--btn--sm",
-            (size === "field" && !expressive) || (size === "md" && !expressive && "bx--btn--md"),
+            size === "small" && !expressive && "bx--btn--sm",
             size === "field" && "bx--btn--field",
             size === "small" && "bx--btn--sm",
             size === "lg" && "bx--btn--lg",
@@ -121,7 +128,7 @@
 
 <!-- svelte-ignore a11y-mouse-events-have-key-events -->
 {#if skeleton}
-    <ButtonSkeleton {href} {size} {...$$restProps} style={hasIconOnly && "width: 3rem;"} on:click on:mouseover on:mouseenter on:mouseleave />
+    <ButtonSkeleton {href} {size} {...$$restProps} style={hasIconOnly ? "width: 3rem;" : undefined} on:click on:mouseover on:mouseenter on:mouseleave />
 {:else if as}
     <slot props={buttonProps} />
 {:else if href && !disabled}
