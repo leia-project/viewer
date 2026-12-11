@@ -279,7 +279,21 @@
             "bottomTop": "Onder–Boven",
             "resetSlicing": "Doorsneden resetten",
             "slicePlane": "Sleep snijvlak",
-            "terrainHint": "Zet terrein aan om de voxels op de juiste hoogte te zien t.o.v. maaiveld"
+            "terrainHint": "Zet terrein aan om de voxels op de juiste hoogte te zien t.o.v. maaiveld",
+            "crossSection": "Dwarsdoorsnede",
+            "drawLine": "Teken doorsnedelijn",
+            "hiddenHint": "Zet de laag aan om een doorsnede te tekenen.",
+            "drawHint": "Klik om punten toe te voegen, dubbelklik of druk Enter om af te ronden. Esc annuleert.",
+            "finishLine": "Lijn afronden",
+            "cancelLine": "Annuleren",
+            "editLine": "Lijn bewerken",
+            "editHint": "Sleep een punt om het te verplaatsen, sleep een middelpunt om een punt toe te voegen, klik rechts op een punt om het te verwijderen.",
+            "finishEditing": "Klaar met bewerken",
+            "clearLine": "Doorsnede wissen",
+            "thickness": "Dikte (m)",
+            "showOnly": "alleen",
+            "showOnlyTitle": "Alleen deze tonen",
+            "showAll": "Alles weer tonen"
         },
         "bookmarks": {
             "label": "Bladwijzers",

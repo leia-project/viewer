@@ -1,6 +1,7 @@
 import * as Cesium from "cesium";
 import { get, type Unsubscriber } from "svelte/store";
 import { depthTicks } from "./depth-ticks";
+import { heightLabelOptions } from "./height-label-style";
 import type { Map } from "./map";
 import { formatDatumHeight, toRenderedHeight } from "./subsurface-exaggeration";
 
@@ -67,15 +68,13 @@ export class DepthScale {
 
 		const ticks = depthTicks(this.top, this.bottom, factors.subsurface * factors.scene);
 
+		const labelOptions = heightLabelOptions(get(this.map.options.heightLabelStyle));
+
 		for (const tick of ticks) {
 			this.labels.add({
 				position: Cesium.Cartesian3.fromRadians(this.lon, this.lat, displayHeight(tick)),
 				text: `— ${formatDatumHeight(tick, datum)}`,
-				font: "14px sans-serif",
-				fillColor: Cesium.Color.WHITE,
-				outlineColor: Cesium.Color.BLACK,
-				outlineWidth: 2,
-				style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+				...labelOptions,
 				horizontalOrigin: Cesium.HorizontalOrigin.LEFT,
 				verticalOrigin: Cesium.VerticalOrigin.CENTER,
 				pixelOffset: new Cesium.Cartesian2(4, 0)

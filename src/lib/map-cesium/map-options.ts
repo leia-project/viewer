@@ -8,6 +8,11 @@ import {
 	parseVerticalDatum,
 	type VerticalDatum
 } from "./subsurface-exaggeration";
+import {
+	DEFAULT_HEIGHT_LABEL_STYLE,
+	type HeightLabelStyle,
+	parseHeightLabelStyle
+} from "./height-label-style";
 
 export class MapOptions {
 	private map: Map;
@@ -50,6 +55,8 @@ export class MapOptions {
 			pivot: datum.offset
 		})
 	);
+	/** Static after config load, read with get() when building labels */
+	public heightLabelStyle: Writable<HeightLabelStyle> = writable<HeightLabelStyle>(DEFAULT_HEIGHT_LABEL_STYLE);
 	public inspector: Writable<boolean> = writable<boolean>(false);
 	public voxelInspector: Writable<boolean> = writable<boolean>(false);
 	private stopFollowingVoxels: (() => void) | undefined;
@@ -187,6 +194,7 @@ export class MapOptions {
 		this.trySet(this.showVerticalExaggerationSlider, config.showVerticalExaggerationSlider);
 		this.trySet(this.subsurfaceExaggeration, config.subsurfaceExaggeration);
 		this.verticalDatum.set(parseVerticalDatum(config.verticalDatum));
+		this.heightLabelStyle.set(parseHeightLabelStyle(config.heightLabelStyle));
 		this.trySet(this.enableCollisionDetection, config.enableCollisionDetection);
 		this.loadTerrainProvider(config.terrainProviders);
 	}
