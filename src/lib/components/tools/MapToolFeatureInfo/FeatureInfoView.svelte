@@ -97,9 +97,13 @@
         });
         if (!fieldConfig) return;
 
-        handler = fieldConfig.handler.toLowerCase();
-        handlerModalTitle = handler === "bro" ? value : field.charAt(0).toUpperCase() + field.slice(1);
-        handlerData = value;
+        const handlerType = fieldConfig.handler.toLowerCase();
+        const data = handlerType === "image" || handlerType === "pdf" ? safeHttpUrl(value) : value;
+        if (data === undefined) return;
+
+        handler = handlerType;
+        handlerModalTitle = handlerType === "bro" ? value : field.charAt(0).toUpperCase() + field.slice(1);
+        handlerData = data;
         handlerOpen = true;
     }
 
