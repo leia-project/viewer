@@ -1,6 +1,6 @@
 <script lang="ts">
     import { getContext } from "svelte";
-    import { writable, get, type Readable, Writable } from "svelte/store";
+    import { writable, get, type Readable, type Writable } from "svelte/store";
     import { _ } from "svelte-i18n";
     import { RadioButtonGroup, RadioButton, Accordion, Button } from "carbon-components-svelte";  
     import { Add } from "carbon-icons-svelte";
