@@ -25,6 +25,11 @@ export class ThreedeeLayer extends PrimitiveLayer {
 	private alpha: number;
 	private unsubscribers: Array<Unsubscriber> = [];
 
+	// Distance analysis: center to measure from, on/off and the three ring distances in meters
+	public selectedCenter: Writable<Cesium.Cartesian3 | undefined> = writable(undefined);
+	public distanceActive: Writable<boolean> = writable(false);
+	public distanceRings: Writable<[number, number, number]> = writable([100, 300, 600]);
+
 	constructor(map: Map, config: LayerConfig) {
 		super(map, config);
 		this.tilesetHeight = writable<number>(0);
@@ -58,6 +63,16 @@ export class ThreedeeLayer extends PrimitiveLayer {
 			this.map.options.use3DMode.subscribe((b) => {
 				if (!this.source) return;
 				this.config.cameraPosition = getCameraPositionFromBoundingSphere(this.source.boundingSphere, b);
+			}),
+			this.distanceRings.subscribe((rings) => {
+				if (!get(this.distanceActive)) return;
+				this.source?.customShader?.setUniform("u_rings", new Cesium.Cartesian3(rings[0], rings[1], rings[2]));
+				this.map.refresh();
+			}),
+			this.selectedCenter.subscribe((c) => {
+				if (!get(this.distanceActive)) return;
+				if (c) this.setDistanceShader(c);
+				else this.toggleDistance(false);
 			})
 		);
 	}
@@ -203,9 +218,11 @@ export class ThreedeeLayer extends PrimitiveLayer {
 		const theme = this.getThemeById(themeName);
 		if (!theme) {
 			this.setTheme(this.getEmptyTheme());
+			return;
 		}
 
 		const style = new Cesium.Cesium3DTileStyle({
+			defines: theme.defines,
 			color: {
 				conditions: theme.conditions
 			}
@@ -382,4 +399,66 @@ export class ThreedeeLayer extends PrimitiveLayer {
 
         tileset.customShader = customShader;
     }
+
+	// Colors the tileset by horizontal distance to the center: red, yellow, green and blue beyond the last ring
+	public setDistanceShader(center: Cesium.Cartesian3): void {
+		if (!this.source) return;
+		const up = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center, new Cesium.Cartesian3());
+		const r = get(this.distanceRings);
+
+		this.source.customShader = new Cesium.CustomShader({
+			uniforms: {
+				u_center: { type: Cesium.UniformType.VEC3, value: center },
+				u_up: { type: Cesium.UniformType.VEC3, value: up },
+				u_rings: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3(r[0], r[1], r[2]) }
+			},
+			fragmentShaderText: `
+		void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+			vec3 d = fsInput.attributes.positionWC - u_center;
+			d -= dot(d, u_up) * u_up;
+			float dist = length(d);
+			vec3 c = dist < u_rings.x ? vec3(0.85, 0.12, 0.16)
+			       : dist < u_rings.y ? vec3(0.99, 0.82, 0.23)
+			       : dist < u_rings.z ? vec3(0.14, 0.63, 0.28)
+			       :                    vec3(0.06, 0.20, 0.65);
+			material.diffuse = c;
+		}`
+		});
+		this.map.refresh();
+	}
+
+	public clearDistanceShader(): void {
+		if (!this.source) return;
+		this.source.customShader = undefined;
+		this.map.refresh();
+	}
+
+	public toggleDistance(on: boolean): void {
+		const center = get(this.selectedCenter);
+		if (on && center) {
+			this.setDistanceShader(center);
+			this.distanceActive.set(true);
+		} else {
+			this.clearDistanceShader();
+			this.distanceActive.set(false);
+		}
+	}
+
+	// Hides the parts of the tileset inside these areas, so placed buildings can replace what stands there
+	public setClipAreas(areas: Array<Array<Cesium.Cartesian3>>): void {
+		if (!this.source) return;
+
+		if (!this.source.clippingPolygons) {
+			this.source.clippingPolygons = new Cesium.ClippingPolygonCollection();
+		}
+
+		const clipping = this.source.clippingPolygons;
+		clipping.removeAll();
+		for (const positions of areas) {
+			if (positions.length >= 3) {
+				clipping.add(new Cesium.ClippingPolygon({ positions: positions }));
+			}
+		}
+		this.map.refresh();
+	}
 }

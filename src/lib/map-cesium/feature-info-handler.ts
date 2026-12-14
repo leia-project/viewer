@@ -5,6 +5,8 @@ import { FeatureInfoRequestOptions } from "$lib/map-core/feature-info/feature-in
 import { FeatureInfoRecord } from "$lib/map-core/feature-info/feature-info-record";
 import { escapeHtml } from "$lib/app/sanitize";
 import { get } from "svelte/store";
+import { _ } from "svelte-i18n";
+import { PlacedBuilding } from "./placed-building";
 
 
 export class FeatureInfoHandler {
@@ -39,7 +41,7 @@ export class FeatureInfoHandler {
 
         // First check if primitive is clicked
         if (Cesium.defined(picked)) {
-            info = this.pick3D(picked);
+            info = this.pick3D(picked, location);
         }
 
         if (this.selected3DTileFeature) {
@@ -68,6 +70,7 @@ export class FeatureInfoHandler {
         this.map.refresh();
     }
 
+    // Only removes the highlight. The center of the distance analysis stays, so the analysis keeps running after unselecting.
     private resetSelected3DTileFeature(): void {
         if(this.selected3DTileFeature) {
             this.selected3DTileFeature.setProperty(this.selectedProperty, "false");
@@ -75,6 +78,18 @@ export class FeatureInfoHandler {
             this.selectedFeaturePosition = undefined;
             this.map.refresh();
         }
+    }
+
+    // Stores the clicked position as center for the distance analysis of the layer the building belongs to.
+    private setDistanceCenter(feature: Cesium.Cesium3DTileFeature, location: Cesium.Cartesian2): void {
+        //@ts-ignore
+        const layer = this.map.getLayerById(feature.tileset.config_id) as any;
+        if (!layer?.selectedCenter) return;
+
+        const position = this.map.viewer.scene.pickPosition(location);
+        if (!Cesium.defined(position)) return;
+
+        layer.selectedCenter.set(position);
     }
 
     private highlightEntity(entity: Cesium.Entity): void {
@@ -96,9 +111,15 @@ export class FeatureInfoHandler {
         }
     }
 
-    private pick3D(picked: any): FeatureInfo | undefined {
+    private pick3D(picked: any, location: Cesium.Cartesian2): FeatureInfo | undefined {
         const id = picked.id ?? picked.primitive.id;
-        
+
+        // A building placed with the placeBuilding tool
+        if (id instanceof PlacedBuilding) {
+            id.onClick?.();
+            return this.placedBuildingToFeatureInfo(id);
+        }
+
         if (id instanceof Cesium.Entity) {
             const layer = get(this.map.layers).find(l =>
                 (l as any).source instanceof Cesium.GeoJsonDataSource && (l as any).source.entities.contains(id)
@@ -115,10 +136,23 @@ export class FeatureInfoHandler {
 
         if (picked instanceof Cesium.Cesium3DTileFeature) {
             this.highlight3DTileFeature(picked);
+            this.setDistanceCenter(picked, location);
             return this.cesium3dTileFeatureToFeatureInfo(picked);
         }
 
         return undefined;
+    }
+
+    private placedBuildingToFeatureInfo(building: PlacedBuilding): FeatureInfo {
+        const translate = get(_);
+        const records = [
+            ...Object.entries(building.attributes).map(([key, value]) => new FeatureInfoRecord(key, value)),
+            new FeatureInfoRecord(translate("tools.placeBuilding.longitude"), building.longitude.toFixed(6)),
+            new FeatureInfoRecord(translate("tools.placeBuilding.latitude"), building.latitude.toFixed(6)),
+            new FeatureInfoRecord(translate("tools.placeBuilding.height"), building.heightAboveGround),
+            new FeatureInfoRecord(translate("tools.placeBuilding.heading"), building.heading)
+        ];
+        return new FeatureInfo(building.title, records);
     }
 
     private cesiumEntityGetFeatureInfo(entity: Cesium.Entity): FeatureInfo | undefined {

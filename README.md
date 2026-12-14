@@ -1259,6 +1259,72 @@ Measuring tool accessible through the toolbar, with this tool the user can add 3
 }
 ```
 
+#### placeBuilding
+
+Tool accessible through the toolbar to place a 3D building (GLB model) on the map, for example to see how a new building fits in its surroundings. The user picks a building from the config or uploads a CityJSON file from the [3DBAG](https://3dbag.nl), and clicks on the map to place it. Several buildings can be placed. A placed building can be moved (by dragging it or with the X, Y and Z fields), rotated, hidden and removed. Clicking a placed building shows its attributes in the feature info.
+
+With a `layerId` the tool works together with a 3D Tiles layer with buildings: the buildings of that layer underneath a placed building can be hidden, the layer can be switched off to look at the placed building on its own, the placed building gets the colours of the theme of the layer, and the placed building becomes the center of the distance analysis of the `analysis` tool.
+
+|value|description|type|
+|-|-|-|
+|layerId|**Optional**: Id of the `3dtiles` layer with the existing buildings|string|
+|buildings|**Optional**: Buildings the user can choose from, see below. Without it the user can only upload a building|Array<Building>|
+|alias|**Optional**: Different name for the tool showing in the viewer|string|
+|position|**Optional**: Change the default position of the tool in the top left toolbar. Max value must be equal to the number of enabled tools|integer|
+
+Building:
+
+|value|description|type|
+|-|-|-|
+|title|Name of the building in the list|string|
+|url|Url of the GLB model. The model is in local meters (x east, y north, z up), with the middle of the footprint at 0,0 and the ground at 0|string|
+|footprint|**Optional**: Outline of the building as [x, y] points in the same local meters. Used to hide the existing buildings underneath|Array<[number, number]>|
+|attributes|**Optional**: Attributes of the building, shown in the feature info. A theme of the layer colours the placed building when the attribute it uses is in here|object|
+
+```json
+{
+	"id": "placeBuilding",
+	"enabled": true,
+	"settings": {
+		"layerId": "3",
+		"buildings": [
+			{
+				"title": "Molen, Middelburg (1892)",
+				"url": "models/NL.IMBAG.Pand.0687100000027220.glb",
+				"footprint": [[-4.9, -7.4], [-8.2, -6.1], [-9.4, -2.6], [-7.8, 0.4], ...],
+				"attributes": {
+					"oorspronkelijkBouwjaar": 1892,
+					"status": "Pand in gebruik"
+				}
+			}
+		]
+	}
+}
+```
+
+#### analysis
+
+Tool accessible through the toolbar with two analyses for a 3D Tiles layer with buildings:
+
+- Distance analysis: colours the buildings of the layer by their horizontal distance to a center. Red, yellow and green up to three distances the user can change with sliders (default 100, 300 and 600 meters), blue beyond that. The center is the place where the user clicked on a building of the layer, or the building placed with the `placeBuilding` tool.
+- Shadow: switches the shadows of the map on and lets the user choose the hour of the day.
+
+|value|description|type|
+|-|-|-|
+|layerId|Id of the `3dtiles` layer the distance analysis runs on|string|
+|alias|**Optional**: Different name for the tool showing in the viewer|string|
+|position|**Optional**: Change the default position of the tool in the top left toolbar. Max value must be equal to the number of enabled tools|integer|
+
+```json
+{
+	"id": "analysis",
+	"enabled": true,
+	"settings": {
+		"layerId": "3"
+	}
+}
+```
+
 #### stories
 
 Tool for storymapping. Create and show multiple stories in the viewer. Each story can contain multiple chapters with steps which the user can click through. Each chapter has an id, title, button text (shorthand for longer titles) and steps. Each step has a title and description (HTML), a fly-to location, and a set of layers with their settings (id, style, opacity, showOpacitySlider). A story can be opened directly in the viewer through the 'story' search parameter, for example: "https://some-site.nl/?story=mystoryname".

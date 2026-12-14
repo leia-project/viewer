@@ -341,7 +341,9 @@
             },
             "link": "Link",
             "open": "Openen",
-            "noPdfViewer": "Geen online PDF-viewer geïnstalleerd"
+            "noPdfViewer": "Geen online PDF-viewer geïnstalleerd",
+            "move": "Sleep om te verplaatsen",
+            "resize": "Sleep om groter of kleiner te maken"
         },
         "measure": {
             "label": "Meten",
@@ -523,6 +525,59 @@
             "removeZoneAria": "Gebied {code} verwijderen",
             "zoomToZone": "Zoom naar gebied",
             "zoomToZoneAria": "Zoom naar gebied {code} op de kaart"
+        },
+        "analysis": {
+            "label": "Analyse",
+            "noLayer": "De 3D-laag voor de analyse is nog niet geladen.",
+            "distance": {
+                "title": "Afstandsanalyse",
+                "hint": "Klik op een gebouw op de kaart, of plaats een gebouw met de tool Gebouw plaatsen. Daarna kun je de gebouwen kleuren op afstand tot die plek.",
+                "noCenter": "Nog geen gebouw geselecteerd.",
+                "centerSet": "Middelpunt gekozen.",
+                "on": "Afstandsanalyse aan",
+                "off": "Afstandsanalyse uit",
+                "rings": "Afstanden",
+                "red": "Rood: tot (m)",
+                "yellow": "Geel: tot (m)",
+                "green": "Groen: tot (m)",
+                "beyond": "Blauw: verder weg",
+                "reset": "Standaardafstanden"
+            },
+            "shadow": {
+                "title": "Schaduw",
+                "hint": "Zet schaduw aan en kies een tijdstip om te zien waar gebouwen schaduw op de omgeving werpen.",
+                "show": "Schaduw tonen",
+                "hour": "Tijdstip (uur)"
+            }
+        },
+        "placeBuilding": {
+            "label": "Gebouw plaatsen",
+            "building": "Gebouw",
+            "noBuildings": "Er staan nog geen gebouwen in de config.",
+            "loadFailed": "Het model kon niet geladen worden.",
+            "place": "Plaats op de kaart",
+            "clickMap": "Klik op de kaart waar het gebouw moet komen.",
+            "uploadTitle": "Eigen BAG-gebouw",
+            "uploadHint": "Upload een CityJSON-bestand van de 3DBAG: een pand of een groep panden. Daarna klik je op de kaart om het neer te zetten.",
+            "upload": "Gebouw uploaden",
+            "uploadFailed": "Dit bestand kon niet gelezen worden. Gebruik een CityJSON-bestand van de 3DBAG.",
+            "uploadedBuilding": "Upload: pand {id}",
+            "uploadedGroup": "Upload: {count} panden",
+            "tabPlace": "Plaatsen",
+            "tabPlaced": "Geplaatst",
+            "noPlaced": "Nog geen gebouwen geplaatst. Kies een gebouw en klik op Plaats op de kaart.",
+            "listHint": "Klik op een gebouw om het te bewerken en ernaartoe te gaan.",
+            "edit": "Bewerken",
+            "showBuilding": "Geplaatst gebouw tonen",
+            "hideUnderneath": "Bestaande bebouwing eronder weghalen",
+            "showSurroundings": "Omliggende gebouwen tonen",
+            "position": "Positie",
+            "dragHint": "Je kunt het gebouw ook over de kaart slepen.",
+            "longitude": "X (lengtegraad)",
+            "latitude": "Y (breedtegraad)",
+            "height": "Z (hoogte boven maaiveld, m)",
+            "heading": "Draaiing (graden)",
+            "remove": "Gebouw verwijderen"
         }
     },
     "errors": {

@@ -332,7 +332,9 @@
             },
             "link": "Lien",
             "open": "Ouvrir",
-            "noPdfViewer": "Aucune visionneuse PDF en ligne installée"
+            "noPdfViewer": "Aucune visionneuse PDF en ligne installée",
+            "move": "Faites glisser pour déplacer",
+            "resize": "Faites glisser pour agrandir ou réduire"
         },
         "measure": {
             "label": "Mesurer",
@@ -513,6 +515,59 @@
             "removeZoneAria": "Supprimer la zone {code}",
             "zoomToZone": "Zoomer sur la zone",
             "zoomToZoneAria": "Zoomer sur la zone {code} sur la carte"
+        },
+        "analysis": {
+            "label": "Analyse",
+            "noLayer": "Le calque 3D pour l'analyse n'est pas encore chargé.",
+            "distance": {
+                "title": "Analyse de distance",
+                "hint": "Cliquez sur un bâtiment sur la carte, ou placez un bâtiment avec l'outil Placer un bâtiment. Vous pouvez ensuite colorer les bâtiments en fonction de leur distance à ce lieu.",
+                "noCenter": "Aucun bâtiment sélectionné.",
+                "centerSet": "Point central sélectionné.",
+                "on": "Analyse de distance activée",
+                "off": "Analyse de distance désactivée",
+                "rings": "Distances",
+                "red": "Rouge: jusqu'à (m)",
+                "yellow": "Jaune: jusqu'à (m)",
+                "green": "Vert: jusqu'à (m)",
+                "beyond": "Bleu: au-delà",
+                "reset": "Distances par défaut"
+            },
+            "shadow": {
+                "title": "Ombre",
+                "hint": "Activez les ombres et choisissez une heure pour voir où les bâtiments projettent leur ombre.",
+                "show": "Afficher les ombres",
+                "hour": "Heure"
+            }
+        },
+        "placeBuilding": {
+            "label": "Placer un bâtiment",
+            "building": "Bâtiment",
+            "noBuildings": "Aucun bâtiment dans la configuration.",
+            "loadFailed": "Le modèle n'a pas pu être chargé.",
+            "place": "Placer sur la carte",
+            "clickMap": "Cliquez sur la carte à l'endroit du bâtiment.",
+            "uploadTitle": "Votre propre bâtiment BAG",
+            "uploadHint": "Téléversez un fichier CityJSON du 3DBAG : un bâtiment ou un groupe de bâtiments. Cliquez ensuite sur la carte pour le placer.",
+            "upload": "Téléverser un bâtiment",
+            "uploadFailed": "Ce fichier n'a pas pu être lu. Utilisez un fichier CityJSON du 3DBAG.",
+            "uploadedBuilding": "Téléversement : bâtiment {id}",
+            "uploadedGroup": "Téléversement : {count} bâtiments",
+            "tabPlace": "Placer",
+            "tabPlaced": "Placés",
+            "noPlaced": "Aucun bâtiment placé. Choisissez un bâtiment et cliquez sur Placer sur la carte.",
+            "listHint": "Cliquez sur un bâtiment pour le modifier et y aller.",
+            "edit": "Modifier",
+            "showBuilding": "Afficher le bâtiment placé",
+            "hideUnderneath": "Retirer les bâtiments existants en dessous",
+            "showSurroundings": "Afficher les bâtiments environnants",
+            "position": "Position",
+            "dragHint": "Vous pouvez aussi faire glisser le bâtiment sur la carte.",
+            "longitude": "X (longitude)",
+            "latitude": "Y (latitude)",
+            "height": "Z (hauteur au-dessus du sol, m)",
+            "heading": "Rotation (degrés)",
+            "remove": "Supprimer le bâtiment"
         }
     },
     "errors": {
