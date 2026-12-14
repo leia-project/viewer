@@ -254,7 +254,7 @@ export class MapOptions {
 	private async switchTerrainProvider(terrainProvider: { title: string, url: string, vertexNormals: boolean }): Promise<void> {
 		if (terrainProvider && terrainProvider.url) {
 			const provider = await Cesium.CesiumTerrainProvider.fromUrl(terrainProvider.url, {
-				requestVertexNormals: true
+				requestVertexNormals: terrainProvider.vertexNormals ?? true
 			});
 			this.map.viewer.terrainProvider = provider;
 		} else {
