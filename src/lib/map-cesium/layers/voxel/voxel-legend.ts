@@ -17,7 +17,7 @@ export type VoxelCategory = { value: number; label: string; color: VoxelColor };
 // A nested legend, when the enum declares groups in its extras:
 //   enum.extras.groups = [{ id, label, parent? }]
 //   value.extras.parent = group id, value.extras.label = label within the group
-// Values are listed by `extras.order` (else by value), a group where its first value is
+// Values are listed by `extras.order`, those without one after them by value; a group where its first value is
 export type VoxelLegendNode =
 	| { type: "group"; id: string; label: string; values: Array<number>; children: Array<VoxelLegendNode> }
 	| { type: "category"; label: string; category: VoxelCategory };
@@ -63,9 +63,6 @@ export function resolveProperties(
 			return { name: p.name, label, categories: [] };
 		}
 
-		// In legend order: `extras.order` where the schema gives one, the value otherwise
-		const orderOf = (enumValue: Cesium.MetadataEnumValue) =>
-			typeof enumValue.extras?.order === "number" ? enumValue.extras.order : enumValue.value;
 		const colored = enumValues
 			.flatMap((enumValue) => {
 				const color = enumValue.extras?.color;
@@ -73,7 +70,7 @@ export function resolveProperties(
 
 				return isVoxelColor(color) ? [{ enumValue, category: { value: enumValue.value, label, color } }] : [];
 			})
-			.sort((a, b) => orderOf(a.enumValue) - orderOf(b.enumValue));
+			.sort((a, b) => compareLegendOrder(a.enumValue, b.enumValue));
 
 		return {
 			name: p.name,
@@ -85,13 +82,44 @@ export function resolveProperties(
 	});
 }
 
+function compareLegendOrder(a: Cesium.MetadataEnumValue, b: Cesium.MetadataEnumValue): number {
+	const orderA = a.extras?.order;
+	const orderB = b.extras?.order;
+	const hasA = typeof orderA === "number";
+	const hasB = typeof orderB === "number";
+
+	if (hasA && hasB) {
+		return orderA - orderB;
+	}
+
+	if (hasA !== hasB) {
+		return hasA ? -1 : 1;
+	}
+
+	return a.value - b.value;
+}
+
 type GroupDef = { id: string; label: string; parent?: string };
 
 function buildTree(
-	groupDefs: unknown,
+	rawGroups: unknown,
 	colored: Array<{ enumValue: Cesium.MetadataEnumValue; category: VoxelCategory }>
 ): Array<VoxelLegendNode> | undefined {
-	if (!Array.isArray(groupDefs) || !groupDefs.every(isGroupDef)) {
+	if (!Array.isArray(rawGroups)) {
+		return undefined;
+	}
+
+	// A malformed group is skipped rather than costing the whole tree; its values go to the top level
+	const groupDefs = rawGroups.filter(isGroupDef);
+
+	if (groupDefs.length < rawGroups.length) {
+		console.warn(
+			"voxel legend: skipped enum groups without a string id and label",
+			rawGroups.filter((g) => !isGroupDef(g))
+		);
+	}
+
+	if (groupDefs.length === 0) {
 		return undefined;
 	}
 

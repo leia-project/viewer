@@ -694,6 +694,33 @@ The legend comes from the tileset's [metadata schema](https://docs.ogc.org/cs/22
 }
 ```
 
+The legend lists the classes by `extras.order` (a number) where an enum value has one, followed by the values without one, by class index.
+
+The legend can also be nested, by declaring groups in the enum's `extras`. Groups have no counterpart in the 3D Tiles metadata spec: these `extras` are a convention of this viewer, other 3D Tiles clients ignore them.
+
+|extras on|key|description|
+|-|-|-|
+|enum|groups|The groups, as `{ "id": string, "label": string, "parent"?: string }`. `parent` is the `id` of the group it nests in; a group without one is at the top level. A group without an `id` or `label` is skipped, with a console warning. Groups without any class in them are left out|
+|enum value|parent|`id` of the group the class goes in. Without one, or with an unknown `id`, the class is at the top level|
+|enum value|label|Shorter label shown within its group, instead of the `description`|
+
+A group sits in the legend where its first class does, and hiding a group hides every class in it. Without `extras.groups` the legend is a flat list.
+
+```json
+"lithology": {
+	"valueType": "UINT8",
+	"extras": {
+		"groups": [
+			{ "id": "zand", "label": "Zand" }
+		]
+	},
+	"values": [
+		{ "value": 5, "name": "zf", "description": "fijn zand", "extras": { "color": [255, 255, 160], "parent": "zand", "label": "fijn", "order": 1 } },
+		{ "value": 6, "name": "zm", "description": "middelgrof zand", "extras": { "color": [255, 220, 90], "parent": "zand", "label": "middelgrof", "order": 2 } }
+	]
+}
+```
+
 See [Subsurface layers](#subsurface-layers) for a full layer example.
 
 #### LayerSettings for type GeoJSON
