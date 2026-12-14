@@ -1,94 +1,41 @@
 <script lang="ts">
-	import { getContext } from "svelte";
 	import { _ } from "svelte-i18n";
 	import { type Writable, writable } from "svelte/store";
 	import { Button, RadioButtonGroup, RadioButton } from "carbon-components-svelte";
 	import { Reset } from "carbon-icons-svelte";
-	import * as Cesium from "cesium";
-	import type { ThreedeeLayer } from "$lib/map-cesium/layers/threedee-layer";
+	import type { ThreedeeLayer, ThreedeeTheme } from "$lib/map-cesium/layers/threedee-layer";
 
 	export let layer: ThreedeeLayer;
-	export let themes: any;
-	export let defaultTheme: string | undefined;
+	export let themes: Array<ThreedeeTheme>;
 
-	const { map } = getContext<any>("mapTools");
-	let defaultStyle = layer.getEmptyTheme();
-	let selected: Writable<string> = writable(defaultTheme ?? "default");
-	let legend: Array<{ [k: string]: any }> | undefined;
-	let selectedTheme: any = undefined;
+	let legend: ThreedeeTheme["legend"];
 	let hoverLegendIndex: number | undefined = undefined;
 	let activeLegendEntries = writable<Array<number>>(new Array<number>());
+	let selected: Writable<string> = writable(layer.activeThemeTitle ?? "default");
 
 	selected.subscribe((value) => {
 		themeChanged(layer.getThemeById(value));
 	});
 
-	function themeChanged(theme: any) {
-		resetActiveLegendEntries();
-
-		if (!layer.source || !theme) {
-			resetTheme();
-			return;
-		}
-
-		selectedTheme = theme;
-		legend = theme.legend;
-
-		highlight();
+	function themeChanged(theme: ThreedeeTheme | undefined) {
+		activeLegendEntries.set([]);
+		hoverLegendIndex = undefined;
+		legend = theme?.legend;
+		layer.setActiveTheme(theme);
 	}
 
-	function resetTheme() {
-		if(!layer.source) return;
-		
-		selectedTheme = undefined;
-		layer.source.style =  defaultStyle;
-		legend = undefined;
-
-		map.refresh();
-	}
-
+	// Legend entry i corresponds to theme condition i
 	function highlight() {
-		if(!selectedTheme) {
-			return;
+		const indices = [...$activeLegendEntries];
+		if (hoverLegendIndex !== undefined) {
+			indices.push(hoverLegendIndex);
 		}
-		
-		const newConditions = [];
-
-		for (let i = 0; i < selectedTheme.conditions.length; i++) {
-			let condition = selectedTheme.conditions[i];
-			let conditionColor = condition[1];
-			let alpha = 0.1;
-
-			if (
-				$activeLegendEntries.includes(i - 1) ||
-				hoverLegendIndex === i - 1 ||
-				($activeLegendEntries.length === 0 && !hoverLegendIndex) ||
-				i === 0
-			) {
-				alpha = 1;
-			}
-
-			const newColor = conditionColor.replace("color(", "").replace(")", "");
-			newConditions.push([condition[0], `color(${newColor}, ${alpha})`]);
-		}
-
-		layer.source.style = new Cesium.Cesium3DTileStyle({
-			defines: selectedTheme.defines,
-			color: {
-				conditions: newConditions
-			}
-		});
-
-		map.refresh();
+		layer.highlightThemeConditions(indices);
 	}
 
 	function resetActiveLegendEntries(): void {
 		activeLegendEntries.set([]);
-
-		// needed else activeLgendEntries is not empty on highlighting
-		setTimeout(function () {
-			highlight();
-		}, 10);
+		highlight();
 	}
 
 	function resetHoverHighlight() {

@@ -1643,13 +1643,7 @@ Generic tool to inspect statistics per zone (e.g. per postcode area). The user c
 ### Keeping the layer manager light
 
 Because a data layer is only an attribute join, it does not have to be a GeoJSON layer in the viewer's
-`layers`. A configuration that offers the same dataset under a dozen themes should therefore define
-**one** GeoJSON layer as `zoneLayerId` (the geometry the tool paints on) and publish the themes to the
-layer manager as server-rendered `wms` layers with a per-theme `settings.styles`. The tool's
-`settings.layers` entries then carry their own `title`/`groupId` and read their attributes from the zone
-layer's dataset. That keeps a single vector download in the session no matter how many themes are
-offered, instead of one multi-megabyte GeoJSON (and a full copy of its geometry) per theme the user
-switches on. See `static/example.config.json` for a worked example.
+`layers`.
 
 ### Matching differently named source columns
 

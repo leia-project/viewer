@@ -13,6 +13,16 @@ import { ClipSlider } from "../../components/layer-controls/LayerControlClip/cli
 import { PrimitiveLayer } from "./primitive-layer";
 import { getCameraPositionFromBoundingSphere } from "../utils/layer-utils";
 
+export interface ThreedeeTheme {
+	title: string;
+	conditions: Array<[string, string]>;
+	// Expressions the conditions can refer to by name, see the defines of a Cesium3DTileStyle
+	defines?: Record<string, string>;
+	legend?: Array<{ color: string; label: string }>;
+}
+
+// Alpha factor for theme conditions that are not highlighted from the legend
+const DIMMED_ALPHA = 0.1;
 
 export class ThreedeeLayer extends PrimitiveLayer {
 	public tilesetHeight: Writable<number>;
@@ -24,6 +34,9 @@ export class ThreedeeLayer extends PrimitiveLayer {
 	public pointCloudFilterControl: CustomLayerControl | undefined;
 	private alpha: number;
 	private unsubscribers: Array<Unsubscriber> = [];
+	private activeTheme: ThreedeeTheme | undefined;
+	private highlightedConditions = new Set<number>();
+	private pointCloudFilterIds: Array<string> | undefined;
 
 	// Distance analysis: center to measure from, on/off and the three ring distances in meters
 	public selectedCenter: Writable<Cesium.Cartesian3 | undefined> = writable(undefined);
@@ -35,6 +48,7 @@ export class ThreedeeLayer extends PrimitiveLayer {
 		super(map, config);
 		this.tilesetHeight = writable<number>(0);
 		this.alpha = this.getOpacity(get(this.opacity));
+		this.activeTheme = this.getThemeById(this.config.settings?.defaultTheme);
 	}
 
 	protected startLoading(): void {
@@ -43,17 +57,20 @@ export class ThreedeeLayer extends PrimitiveLayer {
 
 	// Called from opacity subscriber in layer.ts
 	public opacityChanged(opacity: number): void {
-		this.alpha = this.getOpacity(opacity);
+		const alpha = this.getOpacity(opacity);
+		if (alpha === this.alpha) return;
+		this.alpha = alpha;
 		if (this.source) {
-			this.updateStyles();
+			this.applyStyles();
 		}
 	}
 
 	// Input is percentage (100 = opaque), output is cleaned and normalized to 0-1
 	private getOpacity(opacity: number | undefined): number {
-		if (opacity === undefined) return 1;
-		opacity = opacity / 100;
-		return opacity > 1 ? 1 : opacity < 0 ? 0 : opacity;
+		const value = Number(opacity);
+		if (opacity === undefined || !Number.isFinite(value)) return 1;
+		const normalized = value / 100;
+		return normalized > 1 ? 1 : normalized < 0 ? 0 : normalized;
 	}
 
 	private addListeners(): void {
@@ -114,16 +131,9 @@ export class ThreedeeLayer extends PrimitiveLayer {
 		}
 
 		if (this.config.settings["themes"]) {
-			const themes = this.config.settings["themes"];
-
-			const themeSelectedCondition = this.getThemeConditionSelected();
-			for (let i = 0; i < themes.length; i++) {
-				themes[i].conditions.unshift(themeSelectedCondition);
-			}
-
 			this.themeControl = new CustomLayerControl();
 			this.themeControl.component = LayerControlTheme;
-			this.themeControl.props = { layer: this, themes: themes, defaultTheme: this.config.settings["defaultTheme"] };
+			this.themeControl.props = { layer: this, themes: this.config.settings["themes"] };
 			this.addCustomControl(this.themeControl);
 		}
 
@@ -175,77 +185,62 @@ export class ThreedeeLayer extends PrimitiveLayer {
 	/** Hook for subclasses to configure the tileset once it has finished loading. */
 	protected onTilesetLoaded(_tileset: Cesium.Cesium3DTileset): void {}
 
+	/** Rebuilds the tileset style from the current theme, highlight, filter and opacity state. */
 	private applyStyles(): void {
-		if (this.isPointCloud) {
-			this.setPointCloudStyle();
-		} else if (this.config.settings.defaultTheme) {
-			this.applyThemeByName(this.config.settings.defaultTheme);
-		} else {
-			this.setTheme(this.getEmptyTheme());
-		}
+		if (!this.source) return;
+		this.source.style = this.isPointCloud ? this.buildPointCloudStyle() : this.buildThemeStyle();
 		this.map.refresh();
 	}
 
-	private updateStyles(): void {
-		if (this.isPointCloud) {
-			this.updatePointCloudStyle();
-		} else if (this.config.settings.defaultTheme) {
-			this.applyThemeByName(this.config.settings.defaultTheme);
+	public get activeThemeTitle(): string | undefined {
+		return this.activeTheme?.title;
+	}
+
+	/** Activates a theme, or the default (uncoloured) style when undefined. Clears legend highlights. */
+	public setActiveTheme(theme: ThreedeeTheme | undefined): void {
+		this.activeTheme = theme;
+		this.highlightedConditions = new Set<number>();
+		this.applyStyles();
+	}
+
+	/** Dims every condition of the active theme except the given indices; an empty list shows all. */
+	public highlightThemeConditions(indices: Iterable<number>): void {
+		this.highlightedConditions = new Set<number>(indices);
+		this.applyStyles();
+	}
+
+	private buildThemeStyle(): Cesium.Cesium3DTileStyle {
+		const conditions: Array<[string, string]> = [this.getThemeConditionSelected()];
+		const theme = this.activeTheme;
+		if (theme) {
+			const highlighted = this.highlightedConditions;
+			theme.conditions.forEach(([condition, color], i) => {
+				const dimmed = highlighted.size > 0 && !highlighted.has(i);
+				conditions.push([condition, this.withAlpha(color, dimmed ? DIMMED_ALPHA : 1)]);
+			});
 		} else {
-			this.setTheme(this.getEmptyTheme());
+			conditions.push(["true", `color("white", ${this.alpha})`]);
 		}
-		this.map.refresh();
+		return new Cesium.Cesium3DTileStyle({ defines: theme?.defines, color: { conditions } });
 	}
 
-	public getEmptyTheme(): Cesium.Cesium3DTileStyle {
-		const style = {
-			color: {
-				conditions: [
-					this.getThemeConditionSelected(),
-					["'true'", `color("white", ${this.alpha})`]
-				]
-			}
-		}
-		return new Cesium.Cesium3DTileStyle(style);
+	// Multiplies the alpha of a color expression, keeping any alpha the expression already has
+	private withAlpha(colorExpression: string, factor: number = 1): string {
+		const alpha = this.alpha * factor;
+		if (alpha >= 1) return colorExpression;
+		return `(${colorExpression}) * rgba(255, 255, 255, ${alpha})`;
 	}
 
-	public getThemeConditionSelected(): Array<string> {
+	public getThemeConditionSelected(): [string, string] {
 		const selectedColor = get(this.map.featureInfo.selectedFeatureColor);
 		const selectedPropperty = this.map.featureInfoHandler.selectedProperty;
 		return [`\${${selectedPropperty}} === 'true'`, `color("${selectedColor}", ${this.alpha})`];
 	}
 
-	public applyThemeByName(themeName: string): void {
-		const theme = this.getThemeById(themeName);
-		if (!theme) {
-			this.setTheme(this.getEmptyTheme());
-			return;
-		}
-
-		const style = new Cesium.Cesium3DTileStyle({
-			defines: theme.defines,
-			color: {
-				conditions: theme.conditions
-			}
-		});
-		this.setTheme(style);
-	}
-
-	public setTheme(style: Cesium.Cesium3DTileStyle): void {
-		this.source.style = style;
-	}
-
-	public getThemeById(themeId: string): any {
-		if (this.config.settings["themes"]) {
-			const themes = this.config.settings["themes"];
-			for (let i = 0; i < themes.length; i++) {
-				if (themes[i].title === themeId) {
-					return themes[i];
-				}
-			}
-		}
-
-		return undefined;
+	public getThemeById(themeId: string | undefined): ThreedeeTheme | undefined {
+		const themes: Array<ThreedeeTheme> | undefined = this.config.settings?.["themes"];
+		if (!themeId || !themes) return undefined;
+		return themes.find((theme) => theme.title === themeId);
 	}
 
 	private setHeight(height: number) {
@@ -279,38 +274,24 @@ export class ThreedeeLayer extends PrimitiveLayer {
 		this.map.refresh();
 	}
 
-	public setPointCloudStyle(): void {
-		if(!this.source) return;
-		this.source.style = new Cesium.Cesium3DTileStyle({
+	private buildPointCloudStyle(): Cesium.Cesium3DTileStyle {
+		const ids = this.pointCloudFilterIds;
+		const attribute = this.config.settings.filter?.filterAttribute;
+		const show = ids === undefined
+			? true
+			: ids.length > 0
+				? ids.map((id) => `\${feature['${attribute}']} === ${id}`).join(" || ")
+				: "false";
+		return new Cesium.Cesium3DTileStyle({
 			pointSize: this.config.settings.style?.pointSize ?? this.POINT_SIZE,
-			show: true,
-			color: "${COLOR} * rgba(255, 255, 255, " + this.alpha + ")", // Adds opacity but keeps color
+			show,
+			color: `\${COLOR} * rgba(255, 255, 255, ${this.alpha})` // Adds opacity but keeps color
 		});
 	}
 
-	public updatePointCloudStyle(): void {
-		if(!this.source) return;
-		if (this.source.style) {
-			this.source.style = new Cesium.Cesium3DTileStyle({
-				//@ts-ignore
-				pointSize: this.source.style.pointSize._expression,
-				//@ts-ignore
-				show: this.source.style.show._expression,
-				color: "${COLOR} * rgba(255, 255, 255, " + this.alpha + ")", // Adds opacity but keeps color
-			});
-		}
-	}
-
 	public filterPointCloudClasses(ids: Array<string>): void {
-		if(!this.source) return;
-
-		var showConditions = ids.map(id => {return `\${feature['${this.config.settings.filter.filterAttribute}']} === ` + id})
-		let style = {
-			show: ids.length > 0 ? showConditions.join(' || ') : 'false',
-			pointSize: this.config.settings.style?.pointSize ?? this.POINT_SIZE,
-			color: "${COLOR} * rgba(255, 255, 255, " + this.alpha + ")"
-		}
-		this.source.style = new Cesium.Cesium3DTileStyle(style);
+		this.pointCloudFilterIds = [...ids];
+		this.applyStyles();
 	}
 
 	public setPointCloudAttenuation(value: boolean): void {
