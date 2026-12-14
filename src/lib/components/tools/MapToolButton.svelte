@@ -15,6 +15,8 @@
     $: active = overrideActive !== undefined ? overrideActive : tool === $selectedTool;
     $: icon = overrideIcon ? overrideIcon : tool?.icon;
     $: label = overrideLabel ? overrideLabel : tool?.label;
+    $: highlight = tool?.highlight;
+    $: tooltipText = $highlight?.hint ?? (label ? $_(label) : "");
 
     let hover: boolean;
     const dispatch = createEventDispatcher();
@@ -29,7 +31,9 @@
     class="wrapper"
     class:tool--active={active}
     class:wrapper--hover={hover}
+    class:wrapper--highlight={$highlight !== undefined}
     class:wrapper-show-label={showLabel}
+    data-tool-id={tool?.id}
     on:click={onClick}
     on:mouseenter={(e) => {
         hover = true;
@@ -51,8 +55,8 @@
 
     {#if label}
         {#if !showLabel && !active}
-            <Tooltip open={hover} align="end" direction="right" hideIcon class="tooltip">
-                {$_(label)}
+            <Tooltip open={hover || $highlight !== undefined} align="end" direction="right" hideIcon class="tooltip">
+                {tooltipText}
             </Tooltip>
         {/if}
 
@@ -101,6 +105,35 @@
 
     .tool--active {
         background-color: var(--cds-ui-01);
+    }
+
+    .wrapper--highlight {
+        background-color: var(--cds-highlight, #d0e2ff);
+    }
+
+    .wrapper--highlight :global(.tool-icon) {
+        fill: var(--cds-interactive-01, #0f62fe);
+    }
+
+    .wrapper--highlight .icon {
+        border-radius: 50%;
+        animation: tool-highlight-pulse 1.5s ease-in-out 3;
+    }
+
+    @keyframes tool-highlight-pulse {
+        0%,
+        100% {
+            box-shadow: 0 0 0 0 rgba(15, 98, 254, 0.6);
+        }
+        50% {
+            box-shadow: 0 0 0 0.5rem rgba(15, 98, 254, 0);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .wrapper--highlight .icon {
+            animation: none;
+        }
     }
 
     .active-border {

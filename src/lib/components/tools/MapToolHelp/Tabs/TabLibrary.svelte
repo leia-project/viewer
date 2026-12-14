@@ -1,4 +1,6 @@
 <script lang="ts">   
+    import SpecialFoldersHelp from "./SpecialFoldersHelp.svelte";
+
     export let _: any;
     export let base: string;
 </script>
@@ -22,3 +24,13 @@
 </div>
 
 <img src="{base}/images/help_library_2.png" style="width:100%" alt="library view" />
+
+<div class="special-folders">
+    <SpecialFoldersHelp {_} />
+</div>
+
+<style>
+    .special-folders {
+        margin-top: var(--cds-spacing-07);
+    }
+</style>

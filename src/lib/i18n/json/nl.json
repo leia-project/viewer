@@ -24,7 +24,8 @@
     "tools": {
         "menu": {
             "expand": "Uitklappen",
-            "collapse": "Inklappen"
+            "collapse": "Inklappen",
+            "resizePanel": "Paneelbreedte aanpassen (slepen of pijltjestoetsen)"
         },
         "language": {
             "setLanguage": "Taal instellen"
@@ -43,6 +44,9 @@
             "title": "Digital-Twin Viewer",
             "close": "Sluiten",
             "closeDontShowOnStart": "Sluit en geef niet meer weer bij opstarten",
+            "openToolHelp": "Hulp bij {title}",
+            "reopenHint": "Hulp nodig? Hier opent u de help altijd opnieuw.",
+            "chapters": "Hoofdstukken van de help",
             "tabs": {
                 "intro": "Introductie",
                 "movement": "Beweging"
@@ -109,15 +113,36 @@
                 "headingOpenStories": "{title} openen",
                 "openStories": "Open de tool door op de knop ''{title}'' aan de linkerkant te klikken. Selecteer een verhaal uit de lijst om de rondleiding te starten.",
                 "headingStoryNavigation": "Navigeren",
-                "storyNavigation": "Gebruik de hoofdstuk- (bovenste rij) en paginaknoppen (onderste rij) om door het verhaal te navigeren, of scroll naar beneden in het menu om door te gaan naar de volgende pagina. De inklapbare laagbediening blijft onderaan staan en toont automatisch de sliders van de actieve stap. Een gedeelde slider past alle eraan gekoppelde lagen aan. U kunt op elk moment het verhaal sluiten door op de knop 'Terug naar overzicht' te klikken.",
+                "storyNavigation": "Gebruik het hoofdstuklint bovenaan de kaart om naar een hoofdstuk te gaan (bij een verhaal met één hoofdstuk staat de hoofdstukknop in het paneel) en de stapknoppen in het paneel om door de stappen van een hoofdstuk te bladeren, of scroll naar beneden in het paneel. De inklapbare laagbediening blijft onderaan staan en toont automatisch de sliders van de actieve stap. Een gedeelde slider past alle eraan gekoppelde lagen aan. De kaarttools van het verhaal, zoals de knop voor de achtergrondkaart, zweven linksboven op de kaart. U kunt op elk moment het verhaal sluiten door op de knop 'Terug naar overzicht' te klikken.",
                 "headingStoryDrawArea": "Een projectgebied tekenen",
-                "storyDrawArea": "Sommige verhalen vereisen dat u een projectgebied op de kaart tekent. Dit gebied wordt gebruikt om een verdeling van klassen binnen het getekende polygon te genereren. Om een projectgebied te tekenen, klikt u op de knop 'Projectgebied Tekenen' en klikt u vervolgens op de kaart om punten neer te zetten en zo een polygon te creëren. Klik met de rechtermuisknop op de kaart of klik op 'Voltooi Projectgebied' om het tekenen te voltooien.",
+                "storyDrawArea": "Sommige verhalen vereisen dat u een projectgebied op de kaart tekent. Zolang er geen gebied getekend of geüpload is, worden alleen de projectgebied-tools getoond; de inhoud van het verhaal verschijnt zodra het gebied voltooid is. Het gebied wordt gebruikt om een verdeling van klassen binnen het getekende polygon te genereren. De projectgebied-tools openen linksboven op de kaart; met de gebiedsknop in de werkbalk daar opent of sluit u ze. Om een projectgebied te tekenen, klikt u op 'Projectgebied Tekenen' en klikt u vervolgens op de kaart om punten neer te zetten en zo een polygon te creëren. Klik met de rechtermuisknop op de kaart of klik op 'Voltooi Projectgebied' om het tekenen te voltooien.",
                 "headingStoryUploadArea": "Een projectgebied uploaden",
-                "storyUploadArea": "Alternatief kunt u een projectgebied uploaden als een GeoJSON (.geojson) of Geopackage (.gpkg) bestand. Om dit te doen, klikt u op de knop 'Upload Projectgebied' en selecteert u uw bestand. Het bestand moet een enkele (niet-multipart) polygon feature bevatten van het projectgebied.",
+                "storyUploadArea": "Alternatief kunt u een projectgebied uploaden als een GeoJSON (.geojson) of Geopackage (.gpkg) bestand. Klik hiervoor in de projectgebied-tools op 'Projectgebied Uploaden', selecteer uw bestand en klik daarna op 'Voltooi Projectgebied'. Het bestand moet een enkele (niet-multipart) polygon feature bevatten van het projectgebied.",
                 "headingStoryDataDonut": "Projectgebied Data Grafiek",
                 "storyDataDonut": "In verhalen die een projectgebied bevatten, wordt een donutgrafiek weergegeven om de verdeling van verschillende klassen binnen het getekende gebied te weergeven. Wanneer u met de muis over een segment beweegt, wordt het percentage weergegeven.",
                 "headingStoryExportPDF": "Een PDF van het verhaal genereren",
-                "storyExportPDF": "U kunt het verhaal exporteren als PDF door op de knop 'Genereer en download PDF' te klikken. De optie wordt beschikbaar zodra alle data is ingeladen. Er wordt een PDF gegenereerd die de inhoud van het verhaal bevat, inclusief de grafieken met gedetailleerde percentages. Hierdoor kunt u uw projectgebiedanalyse eenvoudig met anderen delen."
+                "storyExportPDF": "U kunt het verhaal exporteren als PDF door op de knop 'Genereer en download PDF' in de werkbalk linksboven op de kaart te klikken. De optie wordt beschikbaar zodra alle data is ingeladen. Er wordt een PDF gegenereerd die de inhoud van het verhaal bevat, inclusief de grafieken met gedetailleerde percentages. Hierdoor kunt u uw projectgebiedanalyse eenvoudig met anderen delen."
+            },
+            "layerManager": {
+                "description": "{title} toont de lagen die op de kaart staan. Bovenaan staan de achtergrondlagen, daaronder de thematische lagen, gegroepeerd in mappen.",
+                "headingOpen": "{title} openen",
+                "open": "Open de tool door op de knop ''{title}'' aan de linkerkant te klikken. Lagen die u uit de bibliotheek toevoegt verschijnen hier.",
+                "headingLayers": "Lagen tonen en verbergen",
+                "layers": "Gebruik het selectievakje voor een laag om de laag op de kaart te tonen of te verbergen, of klik op de naam. Klik op het pijltje rechts van een laag om de legenda, de transparantieslider en de knoppen om naar de laag te zoomen of de laag te verwijderen uit te klappen.",
+                "headingGroups": "Een hele map tonen of verbergen",
+                "groups": "Het selectievakje voor een map toont of verbergt in één keer alle lagen in die map, inclusief de submappen. Het vakje is aangevinkt als alle lagen zichtbaar zijn, leeg als er geen enkele zichtbaar is, en toont een streepje als maar een deel zichtbaar is; klikt u er dan op, dan worden alle lagen getoond. De teller rechts geeft aan hoeveel lagen van de map zichtbaar zijn.",
+                "groupAllVisible": "Alle lagen zichtbaar",
+                "groupSomeVisible": "Een deel van de lagen zichtbaar",
+                "groupNoneVisible": "Geen lagen zichtbaar",
+                "headingMoreInfo": "Meer informatie over een laag",
+                "moreInfo": "Lagen met een vermelding in een datacatalogus of een metadatadocument hebben een informatie-icoon naast hun naam. Klik erop om die vermelding in een nieuw tabblad te openen en meer over de laag te lezen, zoals de bron, de datum en de gebruiksvoorwaarden."
+            },
+            "specialFolders": {
+                "heading": "Bijzondere mappen",
+                "intro": "Naast de mappen die voor deze viewer zijn ingericht, worden sommige mappen automatisch gevuld. Ze zijn gemarkeerd zodat u ze herkent:",
+                "toolFolder": "Een gereedschapsicoon markeert een map die door een tool wordt beheerd, bijvoorbeeld de overstromingsscenario's van de overstromingstool. De tool voegt deze lagen zelf toe en verwijdert ze weer; beweeg met de muis over het icoon om te zien welke tool.",
+                "catalogueFolder": "Een groen label markeert een map die uit een externe datacatalogus wordt geladen, zoals het Dataportaal. Het label toont het type catalogus; klik erop om de catalogus in een nieuw tabblad te openen.",
+                "ownLayers": "Lagen die u zelf toevoegt staan in aparte secties onderaan de lagenbeheerder: ''{myLayers}'' voor eigen services die u in de bibliotheek toevoegt en ''{dropped}'' voor bestanden die u op de kaart sleept."
             },
             "isochrones": {
                 "description": "{title} stelt u in staat om de impact van een willekeurige ontwikkeling op het aantal nieuwe inwoners in het NSPD gebied te simuleren en te analyseren. Om de tool te gebruiken, klikt up op de knop 'Teken locatie ontwikkeling'. Hiermee kunt u de locatie van de ontwikkeling in het gebied selecteren. Vervolgens klikt u op de knop 'Bereken autoreistijdafstanden', hiermee worden reistijdafstanden met de auto berekend voor 20, 40 en 60 minuten vanaf de locatie. Deze worden weergegeven aan de hand van gekleurde gebieden rondom de locatie, waarbij de kleuren het aantal nieuwe inwoners dat zal vestigen in deze gebieden aanduidt. De standaardwaarde voor het aantal nieuwe inwoners is 10 000, deze kunt u met een schuifje handmatig aanpassen tussen de waardes van 0 en 20 000, om verschillende types ontwikkelingen te simuleren. De waardes voor de vestigingspercentages zijn aannames, deze zijn standaard ingesteld op 50% voor 20 minuten reistijd, 30% voor 40 minuten reistijd en 20% voor 60 minuten reistijd. U kunt met een schuifje de standaardwaarde van 50% voor 20 minuten reistijd aanpassen, om te analyseren wat de impact daarvan is op de verdeling van het aantal nieuwe inwoners."
@@ -227,14 +252,15 @@
             "legend": "Legenda",
             "legendNotFoundText": "Geen legenda gevonden",
             "openMetadata": "Open metadata",
+            "openCatalogue": "Meer informatie in de catalogus",
             "styling": "Stijlopties",
             "extrusion": "Extrusie",
             "metersNAP": " meter (NAP)",
             "gradient": "Kleurverloop",
             "applyGradient": "Kleurverloop instellen",
-            "btnShowAll": "Alles tonen",
-            "btnHideAll": "Alles verbergen",
-            "showHideAllTooltip": "Alles tonen of verbergen",
+            "showAllInGroup": "Toon alle lagen in {group}",
+            "hideAllInGroup": "Verberg alle lagen in {group}",
+            "visibleInGroup": "{visible} van {total} lagen zichtbaar",
             "filterPointCloudClasses": "Filter puntenwolk klasses",
             "heightControlLabel": "Hoogtecorrectie Tileset (m)",
             "dataportal": "Dataportaal",
@@ -409,9 +435,13 @@
             "uploadPolygon": "Projectgebied Uploaden",
             "drawPolygon": "Projectgebied Tekenen",
             "finishPolygon": "Voltooi Projectgebied",
-            "drawPolygonText": "Klik op de 'Projectgebied Tekenen' knop om te beginnen met tekenen op de kaart. Klik om een vlak te creëren. Klik met de rechtermuisknop op de kaart om het tekenen te beëindigen.",
+            "drawPolygonText": "Klik op 'Projectgebied Tekenen' en klik daarna op de kaart om de hoekpunten van het gebied te plaatsen. Klik met de rechtermuisknop op de kaart of op 'Voltooi Projectgebied' om af te ronden. U kunt het gebied ook als GeoJSON- of GeoPackage-bestand uploaden.",
             "deletePolygon": "Verwijder Projectgebied",
             "projectAreaTool": "Projectgebied Tool",
+            "projectAreaRequired": "Voor dit verhaal is een projectgebied nodig. Teken of upload er een met de projectgebied-tools linksboven op de kaart; het verhaal verschijnt zodra het gebied voltooid is.",
+            "openProjectAreaTool": "Projectgebied-tools openen",
+            "chapters": "Hoofdstukken",
+            "storyTools": "Verhaaltools",
             "downloadPDF": "Genereer en download PDF",
             "showOnMap": "Toon verhalen op kaart",
             "showStoryOnMap": "Toon verhaal op de kaart",

@@ -331,6 +331,7 @@ Layer definition
 |attribution|Attribution for the layer data, to be displayed at at layer information page|string|
 |metadata|An array of {"key":"somekey","value":"somevalue"} pairs, to store custom metadata which is shown in the layer library|array[KeyValue]|
 |metadataUrl|URL of a metadata document for the layer. The layer library parses it and shows its contents, and falls back to a link to the document when no `metadata` entries are set; the layer manager and the zonal statistics panel show an information icon that opens the URL in a new tab|string|
+|metadataLink|**Optional**: URL of the layer's human-readable entry in a data catalogue (for example a dataset page). When set, the information icon in the layer manager opens this page instead of `metadataUrl`, labelled as "more information in the catalogue". Layers from the GeoNetwork and CKAN connectors get this link automatically|string|
 |transparent|True if layer can be transparent|boolean|
 |disablePopup|True if the feature info popup should be turned off|boolean|
 |opacity|Number between 0 (opaque) and 100 (transparent)|number|
@@ -831,6 +832,8 @@ Multiple tools can be enabled and configured for the viewer trough the config fi
 |enabled|Boolean to enable/disable the tool|boolean|
 |settings|Tool specific settings, see below|ToolSettings|
 
+The panel of an opened tool can be made wider or narrower by dragging its right edge (or by focusing that edge and using the arrow keys). The width is kept until the tool sets its own width again, for example when another story is opened.
+
 
 ```json
 {
@@ -888,6 +891,8 @@ Library with layers from the config with an option to add connectors to other sy
 #### layerManager
 
 Layer manager to show the layers that are added to the map. From this tool a user can switch background layers, enable/disable layers and use more layer-specific functions such as switching themes, zooming to a pre-set camera location, changing opacity and more. There are currently no extra settings to be configured for the layerManager.
+
+Each folder (group) has a checkbox that shows or hides all of its layers, including those in subfolders: it is checked when all layers are visible, unchecked when none are, and indeterminate (–) when only some are; clicking it in that state shows all layers. A layer with a `metadataLink` or `metadataUrl` (or, for WMS, a DataURL/MetadataURL in the GetCapabilities) shows an information icon that opens it in a new tab. Folders filled by a tool are marked with a tool icon and folders loaded from a connector with a green label; the help explains both.
 
 |value|description|type|
 |-|-|-|
@@ -1070,7 +1075,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 
 The help tool can be opend from the toolbar or configured to open on startup of the viewer. The help tool presents basic information on how to use the viewer and supports additional information to show in the introduction tab.
 
-Next to the always visible tabs (introduction, movement and library), tabs are shown for the `flooding`, `stories`, `isochrones` and `zonalStatistics` tools when those tools are enabled.
+The help is divided into chapters, listed with their icon in a vertical rail on the left of the help window (on narrow screens only the icons are shown). Next to the always visible chapters (introduction, movement and library), chapters are shown for the `layerManager`, `flooding`, `rainStress`, `stories`, `isochrones` and `zonalStatistics` tools when those tools are enabled. The panels of these tools have a help button next to their close button that opens the help on the tool's own chapter. When the help that opened on startup is closed, the help button in the toolbar is highlighted for a few seconds, with a hint that the help can be reopened there.
 
 |value|description|type|
 |-|-|-|
@@ -1263,6 +1268,8 @@ Measuring tool accessible through the toolbar, with this tool the user can add 3
 
 Tool for storymapping. Create and show multiple stories in the viewer. Each story can contain multiple chapters with steps which the user can click through. Each chapter has an id, title, button text (shorthand for longer titles) and steps. Each step has a title and description (HTML), a fly-to location, and a set of layers with their settings (id, style, opacity, showOpacitySlider). A story can be opened directly in the viewer through the 'story' search parameter, for example: "https://some-site.nl/?story=mystoryname".
 
+When a story has more than one chapter, its chapters are shown as a numbered ribbon centred at the top of the map (labelled with each chapter's button text); a story with a single chapter keeps its chapter button in the panel. The step buttons stay in the panel. The story's map tools (the project area tools, the background map toggle and the PDF download) float in a toolbar in the top left of the map.
+
 |value||description|type|
 |-|-|-|-|
 |alias||**Optional**: Different name for the tool showing in the viewer|string|
@@ -1275,7 +1282,7 @@ Tool for storymapping. Create and show multiple stories in the viewer. Each stor
 ||forceCameraMode|Forces the camera into a fixed mode while the story is open and prevents users from switching camera mode. Accepts `"2D"` or `"3D"`. On opening the story the camera switches to the given mode if needed; on closing it reverts to the previous mode if it was changed|string|
 ||staticCamera|Keeps camera location the same after drawing and between steps|boolean|
 ||showMarkerToggle|**Optional**: Show the marker visibility toggle in this story's footer when the story has markers. Defaults to `false`; markers no longer automatically add this button. This only controls the button, not marker visibility or the story overview footer|boolean|
-||requestPolygonArea|Adds a polygon drawing tool that requests data in each story step from a WMS layer if a WCS layer with an identical name exists. Define whether the tool is enabled and what API should be used (if enabled)|object|
+||requestPolygonArea|Adds a polygon drawing tool that requests data in each story step from a WMS layer if a WCS layer with an identical name exists. Define whether the tool is enabled and what API should be used (if enabled). Until a project area is drawn or uploaded, the story only shows its title, back button and the project area tools; its chapters, steps, layers and footer appear once the area is complete|object|
 ||baseLayerId|ID of a base layer copied into the story and available in each step. Set this when steps do not provide a background layer: opening a story hides the previously visible map layers|string|
 ||chapters|Structure of storysteps within chapters. Each chapter has a chapter id and a list of steps. See the example below|object|
 ||chapterGroups|Groups the chapter ids refer to|object|
@@ -1394,6 +1401,7 @@ For `text` and `image` markers, `openStoryStep` defaults to `false`. When set to
 |Amsterdam|Book markers, clickable and passive text bubbles, image-to-step navigation, a two-image gallery, independent before/after and inline/URL HTML markers, the marker toggle, and a panel capped with `maxWidth`|
 |Kaartlagen en schuifregelaars|Two local GeoJSON layers, separate and grouped sliders, a hidden-control group member that still follows the shared slider, slider/footer state preserved between steps, forced 2D mode, and a capped flexible panel|
 |Vast camerabeeld|`staticCamera: true`, different layer sets without an automatic camera flight, and hidden opacity controls|
+|Projectgebied (demo)|`requestPolygonArea` without a statistics API: only the project area tools are shown until an area is drawn or uploaded; then the three chapters appear as a ribbon above the map. The charts stay empty because no `statisticsApi` is configured|
 
 The [project area](static/story-examples/area.geojson), [green strips](static/story-examples/green.geojson), and comparison illustrations are **fictional demonstration data**, not real projects or proposals. The two demo layers are off by default. The layer-control stories use terrain `Uit` so their flat local geometry does not depend on a terrain service; closing a story restores the previous layer state and terrain.
 

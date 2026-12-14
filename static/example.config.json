@@ -62,7 +62,7 @@
             "id": "3",
             "type": "3dtiles",
             "title": "3D BAG",
-            "groupId": "",
+            "groupId": "themas",
             "legendUrl": "",
             "isBackground": false,
             "defaultAddToManager": true,
@@ -133,7 +133,8 @@
             "id": "4",
             "type": "wms",
             "title": "PDOK Wijken",
-            "groupId": "",
+            "groupId": "themas",
+            "metadataLink": "https://www.pdok.nl/introductie/-/article/cbs-wijken-en-buurten",
             "legendEnabled": true,
             "legendUrl": "",
             "isBackground": false,
@@ -228,7 +229,13 @@
             "disabled-03": "#8c8c8c"
         }
     },
-    "groups": [],
+    "groups": [
+        {
+            "id": "themas",
+            "title": "Thema's",
+            "parentId": ""
+        }
+    ],
     "tools": [
         {
             "id": "layerLibrary",
@@ -530,6 +537,121 @@
                                             "duration": 1.5
                                         },
                                         "layers": []
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    {
+                        "name": "Projectgebied (demo)",
+                        "description": "Teken of upload eerst een projectgebied; daarna verschijnen de hoofdstukken.",
+                        "width": "400px",
+                        "baseLayerId": "1",
+                        "requestPolygonArea": {
+                            "enabled": true
+                        },
+                        "chapterGroups": [
+                            {
+                                "id": "ligging",
+                                "title": "Ligging van het gebied",
+                                "buttonText": "Ligging"
+                            },
+                            {
+                                "id": "wijken",
+                                "title": "Wijken in de omgeving",
+                                "buttonText": "Wijken"
+                            },
+                            {
+                                "id": "gebouwen",
+                                "title": "Gebouwen in 3D",
+                                "buttonText": "Gebouwen"
+                            }
+                        ],
+                        "chapters": [
+                            {
+                                "id": "ligging",
+                                "steps": [
+                                    {
+                                        "title": "Het projectgebied",
+                                        "html": "<p>Deze stap verschijnt pas nadat er een projectgebied is getekend of geüpload.</p>",
+                                        "camera": {
+                                            "x": 5.1214,
+                                            "y": 52.0907,
+                                            "z": 6000,
+                                            "heading": 0,
+                                            "pitch": -60,
+                                            "duration": 1.5
+                                        },
+                                        "layers": [
+                                            {
+                                                "id": "4",
+                                                "opacity": 60
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "wijken",
+                                "steps": [
+                                    {
+                                        "title": "Wijkgrenzen",
+                                        "html": "<p>De wijkgrenzen van PDOK rondom het projectgebied.</p>",
+                                        "camera": {
+                                            "x": 5.1214,
+                                            "y": 52.0907,
+                                            "z": 4000,
+                                            "heading": 0,
+                                            "pitch": -70,
+                                            "duration": 1.5
+                                        },
+                                        "layers": [
+                                            {
+                                                "id": "4",
+                                                "opacity": 80
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "title": "Wijken van dichtbij",
+                                        "html": "<p>Een tweede stap in hetzelfde hoofdstuk, voor de stapknoppen in het paneel.</p>",
+                                        "camera": {
+                                            "x": 5.1214,
+                                            "y": 52.0907,
+                                            "z": 2000,
+                                            "heading": 0,
+                                            "pitch": -70,
+                                            "duration": 1.5
+                                        },
+                                        "layers": [
+                                            {
+                                                "id": "4",
+                                                "opacity": 100
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "id": "gebouwen",
+                                "steps": [
+                                    {
+                                        "title": "3D BAG",
+                                        "html": "<p>De gebouwen in en rond het projectgebied in 3D.</p>",
+                                        "camera": {
+                                            "x": 5.1214,
+                                            "y": 52.0870,
+                                            "z": 800,
+                                            "heading": 0,
+                                            "pitch": -35,
+                                            "duration": 1.5
+                                        },
+                                        "layers": [
+                                            {
+                                                "id": "3",
+                                                "opacity": 100
+                                            }
+                                        ]
                                     }
                                 ]
                             }

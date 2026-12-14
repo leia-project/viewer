@@ -30,6 +30,9 @@
 	export let story: Story;
 	export let layerLegends: Array<LegendOptions>;
 	export let map: Map;
+	export let kind: "tertiary" | "ghost" = "tertiary";
+	export let size: "default" | "field" | "small" = "default";
+	export let tooltipPosition: "top" | "right" | "bottom" | "left" = "bottom";
 
 	let doc: jsPDF;
 
@@ -329,10 +332,11 @@
 </script>
 
 <Button
-	kind={"tertiary"}
+	{kind}
+	{size}
 	icon={GeneratePdf}
 	iconDescription={$_("tools.stories.downloadPDF")}
-	tooltipPosition="bottom"
+	{tooltipPosition}
 	disabled={disableDownloadButton}
 	on:click={async () => {
 		const fileName = await formatContent(data);

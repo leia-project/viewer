@@ -24,7 +24,8 @@
     "tools": {
         "menu": {
             "expand": "Développer",
-            "collapse": "Effondrement"
+            "collapse": "Effondrement",
+            "resizePanel": "Redimensionner le panneau (glisser ou touches fléchées)"
         },
         "language": {
             "setLanguage": "Définir la langue"
@@ -43,6 +44,9 @@
             "title": "Digital-Twin Viewer",
             "close": "Fermer",
             "closeDontShowOnStart": "Fermer et ne pas afficher au démarrage",
+            "openToolHelp": "Aide pour {title}",
+            "reopenHint": "Besoin d'aide ? Vous pouvez toujours rouvrir l'aide ici.",
+            "chapters": "Chapitres de l'aide",
             "tabs": {
                 "intro": "Introduction",
                 "movement": "Mouvement"
@@ -107,15 +111,36 @@
                 "headingOpenStories": "Ouvrir {title}",
                 "openStories": "Ouvrez l'outil en cliquant sur le bouton ''{title}'' sur le côté gauche. Sélectionnez une histoire dans la liste pour démarrer la visite.",
                 "headingStoryNavigation": "Navigation",
-                "storyNavigation": "Utilisez les boutons de chapitre et de page pour naviguer dans l'histoire, ou faites défiler vers le bas dans le menu pour passer à la page suivante. Les commandes de couches repliables restent en bas et affichent automatiquement les curseurs de l'étape active. Un curseur partagé modifie toutes les couches qui lui sont associées. Vous pouvez fermer l'histoire à tout moment en cliquant sur le bouton 'Retour à l'aperçu'.",
+                "storyNavigation": "Utilisez le ruban des chapitres en haut de la carte pour passer à un chapitre (pour une histoire à un seul chapitre, le bouton du chapitre se trouve dans le panneau) et les boutons d'étape dans le panneau pour parcourir les étapes d'un chapitre, ou faites défiler vers le bas dans le panneau. Les commandes de couches repliables restent en bas et affichent automatiquement les curseurs de l'étape active. Un curseur partagé modifie toutes les couches qui lui sont associées. Les outils cartographiques de l'histoire, comme le bouton de la carte d'arrière-plan, flottent en haut à gauche de la carte. Vous pouvez fermer l'histoire à tout moment en cliquant sur le bouton 'Retour à l'aperçu'.",
                 "headingStoryDrawArea": "Dessiner une zone de projet",
-                "storyDrawArea": "Certaines histoires nécessitent que vous dessiniez une zone de projet sur la carte. Cette zone sera utilisée pour générer une répartition des classes à l'intérieur du polygone dessiné. Pour dessiner une zone de projet, cliquez sur le bouton 'Dessiner la zone de projet', puis cliquez sur la carte pour créer un polygone. Cliquez avec le bouton droit de la souris sur la carte ou cliquez sur 'Terminer le dessin' pour terminer le dessin.",
+                "storyDrawArea": "Certaines histoires nécessitent que vous dessiniez une zone de projet sur la carte. Tant qu'aucune zone n'est dessinée ou téléchargée, seuls les outils de zone de projet sont affichés ; le contenu de l'histoire apparaît une fois la zone terminée. La zone est utilisée pour générer une répartition des classes à l'intérieur du polygone dessiné. Les outils de zone de projet s'ouvrent en haut à gauche de la carte ; le bouton de zone de la barre d'outils les ouvre ou les ferme. Pour dessiner une zone de projet, cliquez sur 'Dessiner la Zone', puis cliquez sur la carte pour créer un polygone. Cliquez avec le bouton droit de la souris sur la carte ou cliquez sur 'Terminer la Zone' pour terminer le dessin.",
                 "headingStoryUploadArea": "Télécharger une zone de projet",
-                "storyUploadArea": "Alternativement, vous pouvez télécharger une zone de projet en tant que fichier GeoJSON (.geojson) ou Geopackage (.gpkg). Pour ce faire, cliquez sur le bouton 'Télécharger la zone de projet' et sélectionnez votre fichier. Le fichier doit contenir une seule (non-multipart) feature polygonale qui représente la zone de projet.",
+                "storyUploadArea": "Alternativement, vous pouvez télécharger une zone de projet en tant que fichier GeoJSON (.geojson) ou Geopackage (.gpkg). Pour ce faire, cliquez sur 'Télécharger la Zone' dans les outils de zone de projet, sélectionnez votre fichier puis cliquez sur 'Terminer la Zone'. Le fichier doit contenir une seule (non-multipart) feature polygonale qui représente la zone de projet.",
                 "headingStoryDataDonut": "Graphique des données de la zone de projet",
                 "storyDataDonut": "Dans les histoires qui contiennent une zone de projet, un graphique en anneau est affiché pour représenter la répartition des différentes classes à l'intérieur de la zone dessinée. En survolant un segment, le pourcentage qu'il représente est affiché.",
                 "headingStoryExportPDF": "Exporter l'histoire en PDF",
-                "storyExportPDF": "Vous pouvez exporter l'histoire au format PDF en cliquant sur le bouton 'Générer et télécharger le PDF'. L'option deviendra disponible une fois que toutes les données seront chargées. Cela générera un PDF contenant le contenu de l'histoire, y compris les graphiques avec des pourcentages détaillés. Cela vous permet de partager facilement votre analyse de zone de projet avec d'autres."
+                "storyExportPDF": "Vous pouvez exporter l'histoire au format PDF en cliquant sur le bouton 'Générer et télécharger le PDF' dans la barre d'outils en haut à gauche de la carte. L'option deviendra disponible une fois que toutes les données seront chargées. Cela générera un PDF contenant le contenu de l'histoire, y compris les graphiques avec des pourcentages détaillés. Cela vous permet de partager facilement votre analyse de zone de projet avec d'autres."
+            },
+            "layerManager": {
+                "description": "{title} répertorie les calques présents sur la carte. Les calques d'arrière-plan sont en haut, les calques thématiques en dessous, regroupés dans des dossiers.",
+                "headingOpen": "Ouvrir {title}",
+                "open": "Ouvrez l'outil en cliquant sur le bouton ''{title}'' sur le côté gauche. Les calques que vous ajoutez depuis la bibliothèque apparaissent ici.",
+                "headingLayers": "Afficher et masquer des calques",
+                "layers": "Utilisez la case à cocher devant un calque pour l'afficher ou le masquer sur la carte, ou cliquez sur son nom. Cliquez sur la flèche à droite d'un calque pour déplier sa légende, le curseur de transparence et les boutons pour zoomer sur le calque ou le supprimer.",
+                "headingGroups": "Afficher ou masquer un dossier entier",
+                "groups": "La case à cocher devant un dossier affiche ou masque en une fois tous les calques de ce dossier, sous-dossiers compris. Elle est cochée lorsque tous les calques sont visibles, vide lorsqu'aucun ne l'est, et affiche un tiret lorsque seule une partie l'est ; un clic affiche alors tous les calques. Le compteur à droite indique combien de calques du dossier sont visibles.",
+                "groupAllVisible": "Tous les calques visibles",
+                "groupSomeVisible": "Une partie des calques visible",
+                "groupNoneVisible": "Aucun calque visible",
+                "headingMoreInfo": "Plus d'informations sur un calque",
+                "moreInfo": "Les calques qui ont une fiche dans un catalogue de données ou un document de métadonnées affichent une icône d'information à côté de leur nom. Cliquez dessus pour ouvrir cette fiche dans un nouvel onglet et en savoir plus sur le calque, comme sa source, sa date et ses conditions d'utilisation."
+            },
+            "specialFolders": {
+                "heading": "Dossiers particuliers",
+                "intro": "En plus des dossiers configurés pour cette visionneuse, certains dossiers sont remplis automatiquement. Ils sont signalés pour que vous puissiez les reconnaître :",
+                "toolFolder": "Une icône d'outil signale un dossier géré par un outil, par exemple les scénarios d'inondation de l'outil d'inondation. L'outil ajoute et supprime lui-même ces calques ; survolez l'icône pour voir de quel outil il s'agit.",
+                "catalogueFolder": "Une étiquette verte signale un dossier chargé depuis un catalogue de données externe, comme le Portail de données. L'étiquette indique le type de catalogue ; cliquez dessus pour ouvrir le catalogue dans un nouvel onglet.",
+                "ownLayers": "Les calques que vous ajoutez vous-même figurent dans des sections séparées en bas du gestionnaire de calques : ''{myLayers}'' pour vos propres services ajoutés dans la bibliothèque et ''{dropped}'' pour les fichiers glissés sur la carte."
             },
             "isochrones": {
                 "description": "{title} vous permet de simuler et d'analyser l'impact d'un développement arbitraire sur le nombre de nouveaux résidents dans la zone NSPD. Pour utiliser l'outil, cliquez sur le bouton 'Dessiner le centre des isochrones'. Cela vous permet de sélectionner l'emplacement du développement dans la zone. Ensuite, cliquez sur le bouton 'Calculer les isochrones', ce qui calculera les distances de temps de trajet en voiture pour 20, 40 et 60 minutes depuis l'emplacement. Celles-ci sont affichées à l'aide de zones colorées autour de l'emplacement, où les couleurs indiquent le nombre de nouveaux résidents qui s'installeront dans ces zones. La valeur par défaut pour le nombre de nouveaux résidents est de 10 000, vous pouvez l'ajuster manuellement avec un curseur entre les valeurs de 0 et 20 000, pour simuler différents types de développements. Les valeurs des pourcentages d'établissement sont des hypothèses, elles sont définies par défaut à 50% pour 20 minutes de temps de trajet, 30% pour 40 minutes de temps de trajet et 20% pour 60 minutes de temps de trajet. Vous pouvez ajuster avec un curseur la valeur par défaut de 50% pour 20 minutes de temps de trajet, afin d'analyser l'impact sur la répartition du nombre de nouveaux résidents."
@@ -218,14 +243,15 @@
             "legend": "Légende",
             "legendNotFoundText": "Légende non trouvée",
             "openMetadata": "Ouvrir les métadonnées",
+            "openCatalogue": "Plus d'informations dans le catalogue",
             "styling": "Options de style",
             "extrusion": "Extrusion",
             "metersNAP": " Mètre(s) (NAP)",
             "gradient": "Dégradé",
             "applyGradient": "Appliquer un dégradé",
-            "btnShowAll": "Tout Afficher",
-            "btnHideAll": "Masquer tout",
-            "showHideAllTooltip": "Tout afficher ou masquer",
+            "showAllInGroup": "Afficher tous les calques de {group}",
+            "hideAllInGroup": "Masquer tous les calques de {group}",
+            "visibleInGroup": "{visible} calques visibles sur {total}",
             "filterPointCloudClasses": "Filtrer les classes de Point Cloud",
             "heightControlLabel": "Décalage de la hauteur du jeu de tuiles (m)",
             "dataportal": "Portail de données",
@@ -395,13 +421,18 @@
             "storyChartNoData": "Aucune donnée",
             "storyChartNoDataInPolygon": "Aucune donnée dans la zone de projet dessinée",
             "basemap": "Calque d'arrière-plan",
+            "polygonTitle": "Zone de Projet",
             "requestDrawPolygon": "Dessinez une zone de projet",
             "drawPolygon": "Dessiner la Zone",
             "uploadPolygon": "Télécharger la Zone",
             "finishPolygon": "Terminer la Zone",
-            "drawPolygonText": "Cliquez sur le bouton 'Dessiner la Zone de Projet' pour commencer à dessiner sur la carte. Cliquez pour créer un polygone. Cliquez avec le bouton droit de la souris sur la carte pour terminer le dessin.",
+            "drawPolygonText": "Cliquez sur 'Dessiner la Zone', puis cliquez sur la carte pour placer les sommets de la zone. Cliquez avec le bouton droit sur la carte ou sur 'Terminer la Zone' pour terminer. Vous pouvez aussi télécharger la zone sous forme de fichier GeoJSON ou GeoPackage.",
             "deletePolygon": "Supprimer la Zone",
             "projectAreaTool": "Outil de Zone de Projet",
+            "projectAreaRequired": "Cette histoire nécessite une zone de projet. Dessinez-en une ou téléchargez-la avec les outils de zone de projet en haut à gauche de la carte ; l'histoire apparaît une fois la zone terminée.",
+            "openProjectAreaTool": "Ouvrir les outils de zone de projet",
+            "chapters": "Chapitres",
+            "storyTools": "Outils de l'histoire",
             "downloadPDF": "Générer et télécharger le PDF",
             "showOnMap": "Afficher les histoires sur la carte",
             "showStoryOnMap": "Afficher l'histoire sur la carte",
