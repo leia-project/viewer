@@ -437,6 +437,7 @@ LayerSettings
 |style|A cesium 3D Tiles style object as defined in [the documentation](https://cesium.com/learn/cesiumjs/ref-doc/Cesium3DTileStyle.html). For pointclouds, this is where you set the `pointSize` attribute. ||Object|
 |themes|List of type theme, themes can be used to style features in 3D Tiles||Array<[Theme](#themes-for-3d-tiles)>|
 |filter|Filter to apply to the 3D Tiles layer.||[3D Tiles Filter](#filtering-3d-tiles)|
+|maximumScreenSpaceError|The maximum screen space error used to drive the level of detail of this layer. With a lower value detailed tiles are loaded from further away, which uses more memory.|16|number|
 |subsurface|Mark the tileset as a subsurface dataset so it follows the subsurface exaggeration slider, see [Subsurface layers](#subsurface-layers)|false|boolean|
 |depthScale|Metadata property names for the click depth scale of a subsurface tileset, see [Column depth scale](#column-depth-scale)|`{ "id": "bro_id", "top": "top_nap", "bottom": "bottom_nap" }`|object|
 

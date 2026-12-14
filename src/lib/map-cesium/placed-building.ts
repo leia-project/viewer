@@ -9,7 +9,7 @@ const PLACED_BUILDING_COLOR = Cesium.Color.fromCssColorString("#4589ff");
 // The GLB is in local meters (x east, y north, z up) with the middle of the footprint at 0,0 and the ground at 0.
 export class PlacedBuilding {
 	public title: string;
-	// BAG attributes from the config, the same fields as in the tileset (bouwjaar, dakhoogte_max, ...)
+	// BAG attributes from the config, the same fields as in the tileset (oorspronkelijkBouwjaar, rf_roof_elevation_max, ...)
 	public attributes: Record<string, unknown>;
 	public longitude: number = 0;
 	public latitude: number = 0;

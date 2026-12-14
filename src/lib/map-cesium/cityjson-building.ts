@@ -10,16 +10,16 @@ const PolygonPipeline = (Cesium as any).PolygonPipeline as {
 	triangulate(positions: Array<Cesium.Cartesian2>, holes?: Array<number>): Array<number>;
 };
 
-// Attribute name given to the uploaded building -> 3DBAG attribute it is read from
+// Name in the 3D tiles layer of PDOK -> 3DBAG attribute it is read from, so the themes also work on an uploaded building
 const TILESET_ATTRIBUTES: Record<string, string> = {
-	bag_id: "identificatie",
-	bouwjaar: "oorspronkelijkbouwjaar",
+	identificatie: "identificatie",
+	oorspronkelijkBouwjaar: "oorspronkelijkbouwjaar",
 	status: "status",
-	daktype: "b3_dak_type",
+	rf_roof_type: "b3_dak_type",
 	aantal_bouwlagen: "b3_bouwlagen",
-	maaiveldhoogte: "b3_h_maaiveld",
-	dakhoogte_max: "b3_h_dak_max",
-	nokhoogte: "b3_h_nok"
+	rf_h_ground: "b3_h_maaiveld",
+	rf_roof_elevation_max: "b3_h_dak_max",
+	rf_h_roof_ridge: "b3_h_nok"
 };
 
 // 3DBAG stores whole millimeters, a loose CityJSONFeature does not carry that itself

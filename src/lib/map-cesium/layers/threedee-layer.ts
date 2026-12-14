@@ -97,7 +97,7 @@ export class ThreedeeLayer extends PrimitiveLayer {
 			backFaceCulling: true,
 			showOutline: false,
 			cullRequestsWhileMovingMultiplier: 600,
-			maximumScreenSpaceError: 16
+			maximumScreenSpaceError: this.config.settings["maximumScreenSpaceError"] ?? 16
 		});
 
 		this.source = tileset;
