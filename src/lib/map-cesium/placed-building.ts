@@ -153,8 +153,9 @@ export class PlacedBuilding {
 		this.model.customShader = this.tileset.customShader as Cesium.CustomShader;
 		this.tilesetStyle = this.tileset.style;
 
-		// The empty theme makes every building white: then the blue tint, otherwise the same colour as the rest
-		const themeColor = this.getThemeColor(this.tilesetStyle);
+		// The empty theme makes every building white: then the blue tint, otherwise the same colour as the rest.
+		// During the distance analysis only its colours count, so the theme is left out.
+		const themeColor = this.model.customShader ? Cesium.Color.WHITE : this.getThemeColor(this.tilesetStyle);
 		const isWhite = themeColor.red === 1 && themeColor.green === 1 && themeColor.blue === 1;
 		const showTint = isWhite && !this.model.customShader;
 

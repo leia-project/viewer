@@ -1306,7 +1306,7 @@ Building:
 
 Tool accessible through the toolbar with two analyses for a 3D Tiles layer with buildings:
 
-- Distance analysis: colours the buildings of the layer by their horizontal distance to a center. Red, yellow and green up to three distances the user can change with sliders (default 100, 300 and 600 meters), blue beyond that. The center is the place where the user clicked on a building of the layer, or the building placed with the `placeBuilding` tool.
+- Distance analysis: colours the buildings of the layer by their horizontal distance to a center. Red, yellow and green up to three distances the user can change with sliders (default 100, 300 and 600 meters), blue beyond that. The center is the place where the user clicked on a building of the layer, or the building placed with the `placeBuilding` tool. While the distance analysis is on, the colours of a theme of the layer are not shown.
 - Shadow: switches the shadows of the map on and lets the user choose the hour of the day.
 
 |value|description|type|
