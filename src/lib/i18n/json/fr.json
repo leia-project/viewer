@@ -30,7 +30,11 @@
             "setLanguage": "Définir la langue"
         },
         "geocoder": {
-            "search": "Rechercher emplacement"
+            "search": "Rechercher emplacement",
+            "searching": "Recherche…",
+            "noResults": "Aucun lieu trouvé pour « {query} »",
+            "noResultsHint": "Vérifiez l'orthographe, ou recherchez une adresse, une ville ou un code postal.",
+            "error": "La recherche de lieux n'est pas disponible pour le moment. Réessayez plus tard."
         },
         "info": {
             "label": "Information",
@@ -43,6 +47,7 @@
             "title": "Digital-Twin Viewer",
             "close": "Fermer",
             "closeDontShowOnStart": "Fermer et ne pas afficher au démarrage",
+            "openToolHelp": "Aide pour {title}",
             "tabs": {
                 "intro": "Introduction",
                 "movement": "Mouvement"
@@ -170,10 +175,10 @@
             "info": "Informations",
             "infoLibrary": "Ajoutez des données à la carte depuis le côté gauche en ouvrant un groupe/sous-groupe et en activant la case à cocher. Pour voir plus d'informations sur les données, cliquez sur le titre pour ouvrir une vue détaillée si disponible.",
             "infoMyDataLibrary": "Créez une couche de données personnalisée en cliquant sur le bouton 'Ajouter'. Après avoir renseigné les informations, la couche personnalisée peut être ajoutée à la carte.",
-            "searchPlaceholder": "Rechercher des Données",
-            "searchResults": "Résultats de la recherche",
-            "for": "pour",
-            "searchNoResults": "Aucun Résultat trouvé pour",
+            "searchPlaceholder": "Rechercher des données",
+            "searchResultsFor": "Résultats de la recherche pour « {query} »",
+            "searchNoResults": "Aucune couche trouvée pour « {query} »",
+            "filterNoResults": "Aucune couche ne correspond aux thèmes sélectionnés.",
             "layerNamePlaceholder": "Nom du calque...",
             "contentTypePlaceholder": "Par exemple image/png ou image/jpeg",
             "geojsonStylePlaceholder": "Paramètre utilisé pour le style par défaut",
@@ -212,6 +217,9 @@
             "label": "Gestionnaire de Calques",
             "baseLayers": "Calques d'arrière-plan",
             "thematicLayers": "Calques thématiques",
+            "noThematicLayers": "Aucun calque thématique n'est encore affiché sur la carte.",
+            "noThematicLayersHint": "Ajoutez des données depuis « {title} » pour les voir ici.",
+            "addLayers": "Ajouter des calques",
             "myLayers": "Mes calques",
             "dragDroppedLayers": "Calques glissés-déposés",
             "opacity": "Opacité",

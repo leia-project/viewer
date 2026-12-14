@@ -32,7 +32,6 @@ export abstract class CustomLayer extends CesiumLayer<CustomDataSource> {
 
 		try {
 			this.source.entities.removeAll();
-			this.source = undefined;
 		} catch (error) {
 			return;
 		}

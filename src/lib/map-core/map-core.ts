@@ -42,12 +42,12 @@ export abstract class MapCore extends Dispatcher {
 		this.layers = writable<Array<Layer>>(new Array<Layer>());
 		this.featureInfo = new FeatureInfoResults();
 
-		this.layerLibrary.on("layerAdded", (l: LayerConfig) => {
-			this.addLayerInternal(l);
+		this.layerLibrary.on("layerAdded", (l) => {
+			this.addLayerInternal(l as LayerConfig);
 		});
 
-		this.layerLibrary.on("layerRemoved", (l: LayerConfig) => {
-			this.removeLayerInternal(l);
+		this.layerLibrary.on("layerRemoved", (l) => {
+			this.removeLayerInternal(l as LayerConfig);
 		});
 
 		this.ready.subscribe(r => {
@@ -100,7 +100,7 @@ export abstract class MapCore extends Dispatcher {
 			this.layers.set([...get(this.layers), layer]);
 		} catch (error) {
 			const notification = new Notification(NotificationType.ERROR, "Error", `Unable to add layer ${layerConfig.title}, see log for more information`, 5000, true, true);
-			notification.error = error;
+			notification.error = error instanceof Error ? error : new Error(String(error));
 			notifications.send(notification);
 			layerConfig.added.set(false);
 		}		

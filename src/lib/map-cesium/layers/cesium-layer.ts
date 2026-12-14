@@ -55,16 +55,17 @@ export abstract class CesiumLayer<T> extends Layer {
 	}
 
 	public set source(newSource: T) {
-		newSource["config_id"] = this.config.id;
-		newSource["title"] = this.config.title;
-		newSource["type"] = this.config.type;
+		const tagged = newSource as Record<string, unknown>;
+		tagged["config_id"] = this.config.id;
+		tagged["title"] = this.config.title;
+		tagged["type"] = this.config.type;
 		this._source.set(newSource);
 	}
 
 	protected getSourceIndex(): number {
 		for (let i = 0; i < this.map.viewer.imageryLayers.length; i++) {
 			const p = this.map.viewer.imageryLayers.get(i);
-			if (p["config_id"] && p["config_id"] === this.config.id) {
+			if (p.config_id && p.config_id === this.config.id) {
 				return i;
 			}
 		}
