@@ -67,7 +67,7 @@
             "isBackground": false,
             "defaultAddToManager": true,
             "defaultOn": false,
-            "transparent": false,
+            "transparent": true,
             "opacity": 0,
             "attribution": "PDOK",
             "settings": {
