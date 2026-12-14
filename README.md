@@ -471,6 +471,7 @@ It is possible to style 3D tiles based on properties of a feature, we call this 
 |-|-|-|
 |title|Display title of the Theme, be sure to make this one unique within the list of themes for a layer|string|
 |conditions|An array defining a series of conditions, see [here](https://github.com/CesiumGS/3d-tiles/tree/main/specification/Styling#conditions) for more info|Array<[string, string]>|
+|defines|**Optional**: Expressions the conditions can refer to by name, for example `{ "height": "${roof} - ${ground}" }` used as `${height} < 6`. See [here](https://github.com/CesiumGS/3d-tiles/tree/main/specification/Styling#defines) for more info|object|
 |legend|The legend that is displayed for the selected theme in the layer manager, user can hover and select entries from the legend to show/hide features|Array<{ color: string, label: string }|
 
 In the next example we have a layer with building features containing a ```label``` property with values ranging from A++++ to G. The following config colors the buildings according to their energy label.
