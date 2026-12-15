@@ -18,7 +18,7 @@
 </script>
 
 <svelte:head>
-	<title>{$_("error.notFound.title")}</title>
+	<title>{$_("errors.notFound.title")}</title>
 </svelte:head>
 
 <div class="not-found">
@@ -33,10 +33,10 @@
 	<div class="content" class:has-image={imageSrc}>
 		<div class="text">
 			<p class="status">404</p>
-			<h1>{$_("error.notFound.title")}</h1>
-			<p class="description">{$_("error.notFound.description")}</p>
+			<h1>{$_("errors.notFound.title")}</h1>
+			<p class="description">{$_("errors.notFound.description")}</p>
 			<a class="action" {href}>
-				<span>{$_("error.notFound.redirectText")}</span>
+				<span>{$_("errors.notFound.redirectText")}</span>
 				<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
 					<path d="M9.3 3.3 8.6 4l3.5 3.5H2v1h10.1L8.6 12l.7.7L14 8z" />
 				</svg>

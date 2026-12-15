@@ -15,7 +15,7 @@ export type GeneralConfig = {
 		logo?: string;
 		/** Link target of the not-found page button. */
 		redirect?: string;
-		/** Overrides for the `error.notFound.*` i18n keys (`title`, `description`, `redirectText`). */
+		/** Overrides for the `errors.notFound.*` i18n keys (`title`, `description`, `redirectText`). */
 		translations?: NotFoundTranslations;
 	};
 };
@@ -24,7 +24,7 @@ export type GeneralConfig = {
 export type NotFoundTranslations = Record<string, Record<string, unknown>>;
 
 /**
- * Registers the general config's not-found texts, replacing existing string keys in the `error.notFound` i18n scope
+ * Registers the general config's not-found texts, replacing existing string keys in the `errors.notFound` i18n scope
  * Must run after `setupLocalization`, otherwise the built-in messages overwrite these.
  */
 export function addNotFoundTranslations(generalConfig: GeneralConfig | undefined): void {
@@ -34,7 +34,7 @@ export function addNotFoundTranslations(generalConfig: GeneralConfig | undefined
 			console.warn(`General config: ignoring not-found translations for unknown language "${lang}".`);
 			continue;
 		}
-		const builtIn: Record<string, unknown> = language.translations?.error?.notFound ?? {};
+		const builtIn: Record<string, unknown> = language.translations?.errors?.notFound ?? {};
 		const notFound: Record<string, string> = {};
 		for (const [key, value] of Object.entries(translations ?? {})) {
 			if (typeof value === "string" && Object.hasOwn(builtIn, key) && typeof builtIn[key] === "string") {
@@ -43,7 +43,7 @@ export function addNotFoundTranslations(generalConfig: GeneralConfig | undefined
 				console.warn(`General config: ignoring not-found translation "${key}" for "${lang}".`);
 			}
 		}
-		if (Object.keys(notFound).length > 0) addMessages(language.shortName, { error: { notFound } });
+		if (Object.keys(notFound).length > 0) addMessages(language.shortName, { errors: { notFound } });
 	}
 }
 
