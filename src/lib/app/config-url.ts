@@ -61,8 +61,36 @@ export async function resolveConfigUrl(fetchFn: typeof fetch, pageUrl: URL, conf
 	if (response.status === 404) error(404, "Not found");
 	if (!response.ok) error(502, "Config server error");
 
-	const entries: unknown = await response.json();
-	const configUrl = Array.isArray(entries) ? entries[0]?.url : undefined;
-	if (typeof configUrl !== "string" || configUrl === "") error(404, "Not found");
+	let entries: unknown;
+	try {
+		entries = await response.json();
+	} catch {
+		error(502, "Invalid config server response");
+	}
+	const configUrl = findConfigUrl(entries, configName);
+	if (!configUrl) error(404, "Not found");
 	return configUrl;
+}
+
+/** Slug of a config URL as used in viewer paths: its file name without extension (`…/zeeland.json` → `zeeland`). */
+export function configSlug(configUrl: string): string {
+	const parts = new URL(configUrl, window.location.href).pathname.split("/");
+	return parts[parts.length - 1].split(".")[0];
+}
+
+/**
+ * `/overview?q=` is a search, so prefer the entry whose slug equals the requested name and only fall back
+ * to the first (best) match when there is no exact one.
+ */
+function findConfigUrl(entries: unknown, configName: string): string | undefined {
+	if (!Array.isArray(entries)) return undefined;
+	const urls = entries.map((e) => e?.url).filter((url): url is string => typeof url === "string" && url !== "");
+	const name = configName.toLowerCase();
+	return urls.find((url) => {
+		try {
+			return configSlug(url).toLowerCase() === name;
+		} catch {
+			return false;
+		}
+	}) ?? urls[0];
 }

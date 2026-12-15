@@ -5,8 +5,8 @@ import { optimizeImports } from "carbon-preprocess-svelte";
 import dotenv from "dotenv";
 dotenv.config();
 
-// extract the relative viewer path from the APP_URL
-const viewerPath = ((new URL(process.env.APP_URL)).pathname === '/') ? '' : new URL(process.env.APP_URL).pathname
+if (!process.env.APP_URL) throw new Error("APP_URL is not set, see .env.example");
+const viewerPath = new URL(process.env.APP_URL).pathname.replace(/\/+$/, '');
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {

@@ -8,33 +8,24 @@
         }
     },
     "notFound": {
-        "image": "images/404_Pagenotfound.png",
+        "image": "images/404_Pagenotfound.webp",
         "redirect": "https://virtueel.zeeland.nl/",
-        "translations": [
-            {
-                "lang": "nl",
-                "translations": {
-                    "title": "Pagina niet gevonden",
-                    "description": "Het ingevoerde adres komt niet overeen met een beschikbare viewer.",
-                    "redirectText": "Bekijk alle viewers van Zeeland"
-                }
+        "translations": {
+            "nl": {
+                "title": "Pagina niet gevonden",
+                "description": "Het ingevoerde adres komt niet overeen met een beschikbare viewer.",
+                "redirectText": "Bekijk alle viewers van Zeeland"
             },
-            {
-                "lang": "en",
-                "translations": {
-                    "title": "Page not found",
-                    "description": "The address entered does not match any of the available viewers.",
-                    "redirectText": "View all viewers of Zeeland"
-                }
+            "en": {
+                "title": "Page not found",
+                "description": "The address entered does not match any of the available viewers.",
+                "redirectText": "View all viewers of Zeeland"
             },
-            {
-                "lang": "fr",
-                "translations": {
-                    "title": "Page non trouvée",
-                    "description": "L'adresse saisie ne correspond à aucune visionneuse disponible.",
-                    "redirectText": "Voir toutes les visionneuses de la Zélande"
-                }
+            "fr": {
+                "title": "Page non trouvée",
+                "description": "L'adresse saisie ne correspond à aucune visionneuse disponible.",
+                "redirectText": "Voir toutes les visionneuses de la Zélande"
             }
-        ]
+        }
     }
 }

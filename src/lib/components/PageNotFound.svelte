@@ -3,16 +3,16 @@
   import { base } from '$app/paths';
   import { safeHttpUrl } from '$lib/app/sanitize';
 
-  export let redirectUrl: string | undefined = undefined;
+  export let redirect: string | undefined = undefined;
   export let image: string | undefined = undefined;
 
   // Values may come from the remote general config: relative paths resolve against the app root
-  // (the 404 can be shown on any path) and only http(s) URLs are used
+  // (the 404 can be shown on any path) and only valid http(s) URLs are used
   const appRoot = `${window.location.origin}${base}/`;
-  const resolve = (url: string | undefined) => (url ? safeHttpUrl(new URL(url, appRoot).href) : undefined);
 
-  $: href = resolve(redirectUrl) ?? appRoot;
-  $: src = image === undefined ? `${base}/images/404_Pagenotfound.png` : resolve(image);
+  $: href = safeHttpUrl(redirect, appRoot) ?? appRoot;
+  // `image: ""` hides the image
+  $: src = image === undefined ? `${base}/images/404_Pagenotfound.webp` : image ? safeHttpUrl(image, appRoot) : undefined;
 
 </script>
 

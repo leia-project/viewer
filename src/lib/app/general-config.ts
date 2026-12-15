@@ -1,9 +1,6 @@
 import { addMessages } from "svelte-i18n";
 import { languages } from "$lib/i18n/localization";
 
-/** Per-language texts for the not-found page, e.g. `{ lang: "nl", translations: { redirectText: "…" } }`. */
-export type NotFoundTranslation = { lang: string; translations: Record<string, unknown> };
-
 /** Deployment-wide settings loaded from GENERAL_CONFIG_URL. Everything is optional. */
 export type GeneralConfig = {
 	/**
@@ -17,30 +14,31 @@ export type GeneralConfig = {
 		/** Link target of the not-found page button. */
 		redirect?: string;
 		/** Overrides for the `error.notFound.*` i18n keys (`title`, `description`, `redirectText`). */
-		translations?: Array<NotFoundTranslation>;
+		translations?: NotFoundTranslations;
 	};
 };
 
+/** Not-found page texts per language code, e.g. `{ nl: { redirectText: "…" } }`. */
+export type NotFoundTranslations = Record<string, Record<string, unknown>>;
+
 /**
- * Registers the general config's not-found texts. They can only replace existing string keys in the
- * `error.notFound` i18n scope of a known language, so a deployment can reword the not-found page but
- * cannot add or override any other text of the viewer.
+ * Registers the general config's not-found texts, replacing existing string keys in the `error.notFound` i18n scope
  * Must run after `setupLocalization`, otherwise the built-in messages overwrite these.
  */
-export function addErrorTranslations(generalConfig: GeneralConfig | undefined): void {
-	for (const entry of generalConfig?.notFound?.translations ?? []) {
-		const language = languages.find((l) => l.shortName === entry?.lang);
+export function addNotFoundTranslations(generalConfig: GeneralConfig | undefined): void {
+	for (const [lang, translations] of Object.entries(generalConfig?.notFound?.translations ?? {})) {
+		const language = languages.find((l) => l.shortName === lang);
 		if (!language) {
-			console.warn(`General config: ignoring not-found translations for unknown language "${entry?.lang}".`);
+			console.warn(`General config: ignoring not-found translations for unknown language "${lang}".`);
 			continue;
 		}
 		const builtIn: Record<string, unknown> = language.translations?.error?.notFound ?? {};
 		const notFound: Record<string, string> = {};
-		for (const [key, value] of Object.entries(entry.translations ?? {})) {
+		for (const [key, value] of Object.entries(translations ?? {})) {
 			if (typeof value === "string" && Object.hasOwn(builtIn, key) && typeof builtIn[key] === "string") {
 				notFound[key] = value;
 			} else {
-				console.warn(`General config: ignoring not-found translation "${key}" for "${entry.lang}".`);
+				console.warn(`General config: ignoring not-found translation "${key}" for "${lang}".`);
 			}
 		}
 		if (Object.keys(notFound).length > 0) addMessages(language.shortName, { error: { notFound } });

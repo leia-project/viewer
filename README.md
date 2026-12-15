@@ -44,7 +44,7 @@ npm run build
 
 The viewer is fully client-rendered and has no server-side scripts, so the same `src/routes` can also be built as a static site (a single-page app with an `index.html` fallback). Only the adapter differs: `svelte.config.js` picks `adapter-static` instead of `adapter-node` when `--adapter=static` is passed.
 
-Before building, it is important to configure the environment variable `APP_URL` in `.env`. Make sure this variable points to the base path of your application, for example `https://site.com/some/path/`.
+Before building, it is important to configure the environment variable `APP_URL` in `.env`. Make sure this variable points to the base path of your application, for example `https://site.com/some/path` (a trailing slash is allowed). Only its path (`/some/path`) is used: it becomes the SvelteKit base path, under which the app, its static files and Cesium's assets are served.
 
 Run the static build with:
 

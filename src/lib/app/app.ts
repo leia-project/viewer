@@ -1,15 +1,15 @@
-import { Map } from "$lib/map-cesium/map";
 import { writable, type Writable } from 'svelte/store';
+import { Map } from "$lib/map-cesium/map";
+import type { GeneralConfig } from './general-config';
 
 
 class App {
     public map: Writable<Map | undefined>;
-	/** URL of the viewer config to load; `""` means none was found. */
-	public configUrl: Writable<string | undefined>;
+	public configUrl: string | undefined = undefined;				// URL of the viewer config to load
+	public generalConfig: GeneralConfig | undefined = undefined;	// Deployment-wide general config (GENERAL_CONFIG_URL)
 
 	constructor() {
 		this.map = writable(undefined);
-		this.configUrl = writable(undefined);
 	}
 
 	public init() {
