@@ -7,6 +7,7 @@ import { escapeHtml } from "$lib/app/sanitize";
 import { get } from "svelte/store";
 import { _ } from "svelte-i18n";
 import { PlacedBuilding } from "./placed-building";
+import { ThreedeeLayer } from "./layers/threedee-layer";
 
 
 export class FeatureInfoHandler {
@@ -81,10 +82,12 @@ export class FeatureInfoHandler {
     }
 
     // Stores the clicked position as center for the distance analysis of the layer the building belongs to.
+    // Only while the analysis tool is open or the distance analysis is on for that layer.
     private setDistanceCenter(feature: Cesium.Cesium3DTileFeature, location: Cesium.Cartesian2): void {
-        //@ts-ignore
-        const layer = this.map.getLayerById(feature.tileset.config_id) as any;
-        if (!layer?.selectedCenter) return;
+        const configId = feature.tileset.config_id;
+        const layer = configId ? this.map.getLayerById(configId) : undefined;
+        if (!(layer instanceof ThreedeeLayer)) return;
+        if (!layer.pickDistanceCenter && !get(layer.distanceActive)) return;
 
         const position = this.map.viewer.scene.pickPosition(location);
         if (!Cesium.defined(position)) return;

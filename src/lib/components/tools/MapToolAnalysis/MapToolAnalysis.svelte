@@ -39,19 +39,15 @@
 		tryResolveLayer();
 	});
 
-	map.ready.subscribe((r: any) => {
-		if (r) tryResolveLayer();
-	});
+	// The layer is often created after this tool, so look again every time the layers of the map change
+	const mapLayers = map.layers;
+	$: if (!layer && $mapLayers) tryResolveLayer();
 
-	// The layer is often created after this tool, so keep trying until it is there.
-	const poll = setInterval(() => {
-		if (layer) {
-			clearInterval(poll);
-			return;
-		}
-		tryResolveLayer();
-	}, 500);
-	onDestroy(() => clearInterval(poll));
+	// While this tool is open a click on a building of the layer chooses the center (setDistanceCenter in feature-info-handler.ts)
+	$: if (layer) layer.pickDistanceCenter = $selectedTool === tool;
+	onDestroy(() => {
+		if (layer) layer.pickDistanceCenter = false;
+	});
 
 	// Push every slider change to the layer (also keeps the rings in ascending order)
 	$: if (layer) applyRings(rings);

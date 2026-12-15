@@ -554,8 +554,6 @@
             "uploadHint": "Upload a 3DBAG CityJSON file: one building or a group of buildings. Then click on the map to place it.",
             "upload": "Upload building",
             "uploadFailed": "This file could not be read. Use a 3DBAG CityJSON file.",
-            "uploadedBuilding": "Upload: building {id}",
-            "uploadedGroup": "Upload: {count} buildings",
             "tabPlace": "Place",
             "tabPlaced": "Placed",
             "noPlaced": "No buildings placed yet. Choose a building and click Place on the map.",

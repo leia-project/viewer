@@ -42,6 +42,8 @@ export class ThreedeeLayer extends PrimitiveLayer {
 	public selectedCenter: Writable<Cesium.Cartesian3 | undefined> = writable(undefined);
 	public distanceActive: Writable<boolean> = writable(false);
 	public distanceRings: Writable<[number, number, number]> = writable([100, 300, 600]);
+	// True while the analysis tool is open: a click on a building of this layer then chooses the center
+	public pickDistanceCenter: boolean = false;
 	private blendBeforeDistance: { mode: Cesium.Cesium3DTileColorBlendMode; amount: number } | undefined;
 
 	constructor(map: Map, config: LayerConfig) {
@@ -443,17 +445,13 @@ export class ThreedeeLayer extends PrimitiveLayer {
 	public setClipAreas(areas: Array<Array<Cesium.Cartesian3>>): void {
 		if (!this.source) return;
 
-		if (!this.source.clippingPolygons) {
-			this.source.clippingPolygons = new Cesium.ClippingPolygonCollection();
-		}
-
-		const clipping = this.source.clippingPolygons;
-		clipping.removeAll();
-		for (const positions of areas) {
-			if (positions.length >= 3) {
-				clipping.add(new Cesium.ClippingPolygon({ positions: positions }));
-			}
-		}
+		// Cesium only rebuilds the clip when the number of positions changes, so a moved or replaced area needs a new collection.
+		// The tileset destroys the previous one.
+		this.source.clippingPolygons = new Cesium.ClippingPolygonCollection({
+			polygons: areas
+				.filter((positions) => positions.length >= 3)
+				.map((positions) => new Cesium.ClippingPolygon({ positions: positions }))
+		});
 		this.map.refresh();
 	}
 }

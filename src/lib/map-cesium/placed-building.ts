@@ -29,6 +29,7 @@ export class PlacedBuilding {
 	private tileset: Cesium.Cesium3DTileset | undefined;
 	private tilesetStyle: Cesium.Cesium3DTileStyle | undefined;
 	private stopFollowingTileset: (() => void) | undefined;
+	private objectUrl: string | undefined;
 
 	constructor(
 		map: Map,
@@ -42,7 +43,15 @@ export class PlacedBuilding {
 		this.attributes = attributes;
 	}
 
-	public async load(url: string): Promise<void> {
+	public async load(source: string | Blob): Promise<void> {
+		let url: string;
+		if (typeof source === "string") {
+			url = source;
+		} else {
+			// An uploaded model is in memory and gets a temporary url, the same way LEIA loads a dropped GLB file. remove() releases it.
+			url = this.objectUrl = URL.createObjectURL(source);
+		}
+
 		// upAxis Z and forwardAxis X, so Cesium uses the GLB coordinates as they are.
 		// id is what scene.pick() returns, so a click on the model leads back to this building.
 		this.model = await Cesium.Model.fromGltfAsync({
@@ -128,6 +137,10 @@ export class PlacedBuilding {
 		if (this.model) {
 			this.map.viewer.scene.primitives.remove(this.model);
 			this.model = undefined;
+		}
+		if (this.objectUrl) {
+			URL.revokeObjectURL(this.objectUrl);
+			this.objectUrl = undefined;
 		}
 		this.map.refresh();
 	}

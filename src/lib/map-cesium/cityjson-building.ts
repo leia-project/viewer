@@ -1,6 +1,4 @@
 import * as Cesium from "cesium";
-import { get } from "svelte/store";
-import { _ } from "svelte-i18n";
 
 // Reads a 3DBAG CityJSON file in the browser (one building or a group) and turns it into a model for the placeBuilding tool.
 // The geometry comes from the BuildingParts, LoD 2.2 when it is there.
@@ -26,7 +24,6 @@ const TILESET_ATTRIBUTES: Record<string, string> = {
 const THREEDBAG_TRANSFORM = { scale: [0.001, 0.001, 0.001], translate: [0, 0, 0] };
 
 export interface UploadedBuilding {
-	title: string;
 	glb: ArrayBuffer;
 	footprint: Array<[number, number]>;
 	attributes: Record<string, unknown>;
@@ -55,7 +52,6 @@ export function cityJsonToBuilding(text: string): UploadedBuilding {
 
 	const localPoints = toLocalMeters(vertices, triangles);
 	return {
-		title: makeTitle(cityJson, buildingIds),
 		glb: createGlb(localPoints, triangles),
 		footprint: getFootprint(localPoints, triangles),
 		attributes: buildingIds.length === 1 ? getTilesetAttributes(cityJson.CityObjects[buildingIds[0]]) : {},
@@ -63,16 +59,24 @@ export function cityJsonToBuilding(text: string): UploadedBuilding {
 	};
 }
 
-// A normal CityJSON file, a single CityJSONFeature, or CityJSONSeq (.jsonl: first line the header, then one feature per line)
+// A normal CityJSON file, a single CityJSONFeature, the answer of the 3DBAG API for one building,
+// or CityJSONSeq (.jsonl: first line the header, then one feature per line)
 function readCityJson(text: string): any {
+	let json: any;
 	try {
-		const json = JSON.parse(text);
-		return json.type === "CityJSONFeature"
-			? { transform: THREEDBAG_TRANSFORM, CityObjects: json.CityObjects, vertices: json.vertices }
-			: json;
+		json = JSON.parse(text);
 	} catch {
 		return mergeCityJsonSeq(text);
 	}
+
+	// The 3DBAG API wraps the feature and gives the CityJSON header next to it as metadata
+	const feature = json.feature ?? json;
+	if (feature.type !== "CityJSONFeature") return json;
+	return {
+		transform: json.metadata?.transform ?? THREEDBAG_TRANSFORM,
+		CityObjects: feature.CityObjects,
+		vertices: feature.vertices
+	};
 }
 
 function mergeCityJsonSeq(text: string): any {
@@ -248,17 +252,6 @@ function getTilesetAttributes(building: any): Record<string, unknown> {
 		attributes[tilesetName] = building.attributes?.[bagName] ?? "";
 	}
 	return attributes;
-}
-
-function makeTitle(cityJson: any, buildingIds: Array<string>): string {
-	const translate = get(_);
-	if (buildingIds.length > 1) {
-		return translate("tools.placeBuilding.uploadedGroup", { values: { count: buildingIds.length } });
-	}
-	const id = buildingIds[0].split(".").pop();
-	const year = cityJson.CityObjects[buildingIds[0]].attributes?.oorspronkelijkbouwjaar;
-	const title = translate("tools.placeBuilding.uploadedBuilding", { values: { id: id } });
-	return year ? `${title} (${year})` : title;
 }
 
 // A small GLB: every triangle gets its own three points and a flat normal, one grey material on both sides

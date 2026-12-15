@@ -1263,7 +1263,7 @@ Measuring tool accessible through the toolbar, with this tool the user can add 3
 
 #### placeBuilding
 
-Tool accessible through the toolbar to place a 3D building (GLB model) on the map, for example to see how a new building fits in its surroundings. The user picks a building from the config or uploads a CityJSON file from the [3DBAG](https://3dbag.nl), and clicks on the map to place it. Several buildings can be placed. A placed building can be moved (by dragging it or with the X, Y and Z fields), rotated, hidden and removed. Clicking a placed building shows its attributes in the feature info.
+Tool accessible through the toolbar to place a 3D building (GLB model) on the map, for example to see how a new building fits in its surroundings. The user picks a building from the config or uploads a CityJSON file from the [3DBAG](https://3dbag.nl), and clicks on the map to place it. An uploaded building is listed under its file name. Several buildings can be placed. A placed building can be moved (by dragging it or with the X, Y and Z fields), rotated, hidden and removed. Clicking a placed building shows its attributes in the feature info.
 
 With a `layerId` the tool works together with a 3D Tiles layer with buildings: the buildings of that layer underneath a placed building can be hidden, the layer can be switched off to look at the placed building on its own, the placed building gets the colours of the theme of the layer, and the placed building becomes the center of the distance analysis of the `analysis` tool.
 
@@ -1308,7 +1308,7 @@ Building:
 
 Tool accessible through the toolbar with two analyses for a 3D Tiles layer with buildings:
 
-- Distance analysis: colours the buildings of the layer by their horizontal distance to a center. Red, yellow and green up to three distances the user can change with sliders (default 100, 300 and 600 meters), blue beyond that. The center is the place where the user clicked on a building of the layer, or the building placed with the `placeBuilding` tool. While the distance analysis is on, the colours of a theme of the layer are not shown.
+- Distance analysis: colours the buildings of the layer by their horizontal distance to a center. Red, yellow and green up to three distances the user can change with sliders (default 100, 300 and 600 meters), blue beyond that. The center is the place where the user clicks on a building of the layer (while the tool is open or the distance analysis is on), or the building placed with the `placeBuilding` tool. While the distance analysis is on, the colours of a theme of the layer are not shown.
 - Shadow: switches the shadows of the map on and lets the user choose the hour of the day.
 
 |value|description|type|

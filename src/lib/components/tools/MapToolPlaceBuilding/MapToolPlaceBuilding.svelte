@@ -44,7 +44,8 @@
 	// From the config or uploaded by the user
 	interface BuildingSettings {
 		title: string;
-		url: string;
+		// Url of the GLB in the config, an uploaded building holds the model itself
+		url: string | Blob;
 		footprint?: Array<[number, number]>;
 		attributes?: Record<string, unknown>;
 		isGroup?: boolean;
@@ -154,6 +155,7 @@
 			return newBuilding;
 		} catch (error) {
 			console.error(error);
+			newBuilding.remove();
 			loadFailed = true;
 			return undefined;
 		} finally {
@@ -169,13 +171,12 @@
 		uploadFailed = false;
 		try {
 			const uploaded = cityJsonToBuilding(await file.text());
-			// A temporary url to the model in memory, the same way LEIA loads a dropped GLB file
-			const url = URL.createObjectURL(new Blob([uploaded.glb], { type: "model/gltf-binary" }));
 			buildings = [
 				...buildings,
 				{
-					title: uploaded.title,
-					url: url,
+					// The file name without extension, so several uploads can be told apart
+					title: file.name.replace(/(\.city)?\.jsonl?$/i, "") || file.name,
+					url: new Blob([uploaded.glb], { type: "model/gltf-binary" }),
 					footprint: uploaded.footprint,
 					attributes: uploaded.attributes,
 					isGroup: uploaded.isGroup
@@ -231,9 +232,11 @@
 		heading = activeBuilding.heading;
 	}
 
-	// Clip the existing buildings under every placed building that has "bebouwing eronder weghalen" on
+	// Clip the existing buildings under every visible placed building that hides the buildings underneath
 	function updateClipAreas(): void {
-		const areas = placedBuildings.filter((placed) => placed.hideUnderneath).map((placed) => placed.getFootprint());
+		const areas = placedBuildings
+			.filter((placed) => placed.visible && placed.hideUnderneath)
+			.map((placed) => placed.getFootprint());
 		getTilesetLayer()?.setClipAreas(areas);
 	}
 
@@ -270,6 +273,7 @@
 	function setBuildingVisible(visible: boolean): void {
 		activeBuilding?.setVisible(visible);
 		placedBuildings = placedBuildings;
+		updateClipAreas();
 	}
 
 	function setHideBuildingsUnderneath(hide: boolean): void {

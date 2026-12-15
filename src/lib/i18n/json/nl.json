@@ -561,8 +561,6 @@
             "uploadHint": "Upload een CityJSON-bestand van de 3DBAG: een pand of een groep panden. Daarna klik je op de kaart om het neer te zetten.",
             "upload": "Gebouw uploaden",
             "uploadFailed": "Dit bestand kon niet gelezen worden. Gebruik een CityJSON-bestand van de 3DBAG.",
-            "uploadedBuilding": "Upload: pand {id}",
-            "uploadedGroup": "Upload: {count} panden",
             "tabPlace": "Plaatsen",
             "tabPlaced": "Geplaatst",
             "noPlaced": "Nog geen gebouwen geplaatst. Kies een gebouw en klik op Plaats op de kaart.",
