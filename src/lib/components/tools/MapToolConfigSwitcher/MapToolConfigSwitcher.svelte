@@ -4,10 +4,9 @@
     import { _ } from "svelte-i18n";
 	import { Switcher } from "carbon-icons-svelte";
     import { app } from "$lib/app/app";
+	import { Config } from "$lib/map-core/config/config";
     import { MapToolMenuOption } from "../MapToolMenuOption";
     import MapToolConfigSwitcherView from "./MapToolConfigSwitcherView.svelte";
-	import { Config } from "$lib/map-core/config/config";
-    import { ConfigSettings } from '$lib/app/config-settings';
 
 	export let id: string;
 	export let label: string;
@@ -71,7 +70,7 @@
                 const slug = parts[parts.length - 1].split(".")[0];
                 window.location.href = slug;
             } else {
-                app.configSettings.set(new ConfigSettings(e.detail.configUrl));
+                app.configUrl.set(e.detail.configUrl);
                 app.loadMap(true);
                 removeView();
             }

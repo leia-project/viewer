@@ -1,3 +1,5 @@
+import { error } from "@sveltejs/kit";
+
 function originOf(url: string | undefined): string | undefined {
 	if (!url) return undefined;
 	try {
@@ -30,12 +32,37 @@ export function isAllowedConfigUrl(configUrl: string): boolean {
 	return allowedOrigins.includes(url.origin);
 }
 
-/** Reads `?config=` from the address bar, ignoring it when its origin is not allowed. */
-export function getRequestedConfigUrl(): string | null {
-	const configUrl = new URLSearchParams(window.location.search).get("config");
+/** Reads `?config=` from the given URL, ignoring it when its origin is not allowed. */
+export function getRequestedConfigUrl(pageUrl: URL = new URL(window.location.href)): string | null {
+	const configUrl = pageUrl.searchParams.get("config");
 	if (configUrl && !isAllowedConfigUrl(configUrl)) {
 		console.warn(`Ignoring ?config=${configUrl}: origin is not in CONFIG_ALLOWED_ORIGINS.`);
 		return null;
 	}
+	return configUrl;
+}
+
+/**
+ * Resolves the config URL for a page load: an allowed `?config=` wins, then the `[[config]]` route
+ * parameter is looked up on the config server, otherwise CONFIG_URL is used.
+ * Throws a SvelteKit 404 when a named config does not exist, so `+error.svelte` renders.
+ */
+export async function resolveConfigUrl(fetchFn: typeof fetch, pageUrl: URL, configName?: string): Promise<string> {
+	const requested = getRequestedConfigUrl(pageUrl);
+	if (requested) return requested;
+	if (!configName) return process.env.CONFIG_URL ?? "";
+
+	let response: Response;
+	try {
+		response = await fetchFn(`${process.env.CONFIG_SERVER_URL}/overview?mode=dt&q=${encodeURIComponent(configName)}`);
+	} catch {
+		error(503, "Config server unreachable");
+	}
+	if (response.status === 404) error(404, "Not found");
+	if (!response.ok) error(502, "Config server error");
+
+	const entries: unknown = await response.json();
+	const configUrl = Array.isArray(entries) ? entries[0]?.url : undefined;
+	if (typeof configUrl !== "string" || configUrl === "") error(404, "Not found");
 	return configUrl;
 }

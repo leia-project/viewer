@@ -1,4 +1,11 @@
 {
+    "error": {
+        "notFound": {
+            "title": "Page non trouvée",
+            "description": "L'adresse saisie ne correspond à aucune visionneuse disponible.",
+            "redirectText": "Voir les visionneuses disponibles"
+        }
+    },
     "general": {
         "goTo": "Aller à",
         "loading": "Chargement...",

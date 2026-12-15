@@ -1,4 +1,11 @@
 {
+    "error": {
+        "notFound": {
+            "title": "Page not found",
+            "description": "The address entered does not match any of the available viewers.",
+            "redirectText": "View available viewers"
+        }
+    },
     "general": {
         "goTo": "Go to",
         "loading": "Loading...",

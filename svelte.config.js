@@ -28,11 +28,6 @@ const config = {
 				}),
 		paths: {
 			base: viewerPath
-		},
-		files: {
-			routes: process.env.npm_config_adapter === "static"
-				? "src/routes-static"
-				: "src/routes"
 		}
 	}
 };

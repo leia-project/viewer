@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
+	import { page } from '$app/stores';
 	import { _ } from 'svelte-i18n';
 	import { app } from '$lib/app/app';
 	import { notifications } from "$lib/map-core/notifications/notifications";
@@ -27,10 +28,10 @@
 	let showProjectWidget = false;
 	
 	const unsubscribe = map.ready.subscribe((ready) => {
-		const configSettings = get(app.configSettings)
-		if (ready && configSettings && map.configured !== true) {
-			if (configSettings.configUrl !== "") {
-				map.setConfig(configSettings.configUrl);
+		const configUrl = get(app.configUrl);
+		if (ready && configUrl !== undefined && map.configured !== true) {
+			if (configUrl !== "") {
+				map.setConfig(configUrl, get(page).data.generalConfig?.defaults);
 			} else {
 				const notification = new Notification(NotificationType.ERROR, "Error", $_("general.notifications.noConfigText"), 15000, true, true);
 				notifications.send(notification);

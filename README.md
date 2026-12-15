@@ -42,7 +42,7 @@ npm run build
 
 ### Static build
 
-The default build will create a build which can be served with node and cannot be served statically because the build proccess automatically picks up server side scripts such as ./routes/+layour.server.ts. 
+The viewer is fully client-rendered and has no server-side scripts, so the same `src/routes` can also be built as a static site (a single-page app with an `index.html` fallback). Only the adapter differs: `svelte.config.js` picks `adapter-static` instead of `adapter-node` when `--adapter=static` is passed.
 
 Before building, it is important to configure the environment variable `APP_URL` in `.env`. Make sure this variable points to the base path of your application, for example `https://site.com/some/path/`.
 
@@ -52,11 +52,7 @@ Run the static build with:
 npm run build --adapter=static
 ```
 
-Output of the static build can be found in the ./build directory.
-
-### Changes made to make static build work
-
-`svelt.config.js` is configured to be able to run the 'normal' and static build, the static build will use a different routes folder `routes-static` which contains an altered version of +layout.svelte and does not include `+layout.server.ts`.
+Output of the static build can be found in the ./build directory. Do not add server-only files (`+page.server.ts`, `+layout.server.ts`, `+server.ts`, `hooks.server.ts`): they cannot run in the static build.
 
 ## Configure the viewer
 

@@ -6,6 +6,7 @@
 	import { HeaderActionLink } from "carbon-components-svelte";
 
 	import { app } from "$lib/app/app";
+	import { selectedLanguage, languages } from "$lib/i18n/localization";
 	import { light } from "$lib/styles/themes";
 
 	import Map from "./Map.svelte";
@@ -40,7 +41,6 @@
 
 	const settings = writable<any>({});
 	const enabledTools = writable<Array<string>>(new Array<string>());
-	const base = process.env.APP_URL;
 	let mapVisible = true;
 	let interfaceVisible = true;
 
@@ -100,6 +100,14 @@
 		return {};
 	}
 
+	function applyStartLanguage(toolSettings: Array<any>): void {
+		const languageTool = toolSettings.find((t) => t.id === "language");
+		const startLanguage = languageTool?.enabled ? languageTool.settings?.startLanguage : undefined;
+		if (startLanguage && languages.some((l) => l.shortName === startLanguage)) {
+			selectedLanguage.set(startLanguage);
+		}
+	}
+
 	map.subscribe((map) => {
 		if (map) {
 			map.on("reload", () => {
@@ -114,6 +122,7 @@
 				if (loaded) {
 					if (map.toolSettings) {
 						setEnabledMapTools(map.toolSettings);
+						applyStartLanguage(map.toolSettings);
 					}
 
 					for (const setting of map.toolSettings) {
@@ -198,8 +207,6 @@
 
 <svelte:head>
 	<title>{title}</title>
-	<base href={base} />
-	<!-- This is the base path for the app -->
 </svelte:head>
 
 <CarbonTheme style={light} />

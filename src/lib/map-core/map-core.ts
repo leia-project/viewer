@@ -62,9 +62,9 @@ export abstract class MapCore extends Dispatcher {
 		this.layerLibrary.addLayerConfigs(layers);
 	}
 
-	public async setConfig(url: string): Promise<void> {
+	public async setConfig(url: string, defaults?: unknown): Promise<void> {
 		this.configured = true;
-		await this.config.loadFromUrl(url).then(()=> {
+		await this.config.loadFromUrl(url, defaults).then(()=> {
 			if (!this.viewerSettings) {
 				this.setLayerConfig(this.config.layerConfigs, this.config.layerConfigGroups);
 	
