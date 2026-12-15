@@ -7,13 +7,44 @@ import type { GeoNetworkConnectorSettings } from "./geonetwork-connector-setting
 import { fetchCapabilitiesLayers } from "$lib/components/tools/MapToolLayerLibrary/CustomLayers/capabilities";
 
 
+type GeoNetworkRecord = {
+    uuid: string;
+    title: string;
+    abstract?: string;
+    lineage?: string;
+    imageUrl?: string;
+    dateCreated: string;
+    dateRevision: string;
+    topics: Array<{ key: string, label: string }>;
+    settingsList: Array<any>;
+};
+
+/**
+ * Connector for GeoNetwork 4 catalogues, using the Elasticsearch based search API
+ * (`POST {url}/srv/api/search/records/_search`). The legacy GeoNetwork 3 `/srv/dut/q`
+ * endpoint no longer exists in GeoNetwork 4.
+ */
 export class GeoNetworkConnector implements LibraryConnector {
     public readonly label = "GeoNetwork";
     private data: LibraryConnectorData = new LibraryConnectorData();
     private readonly debug = false;
     private readonly settings: GeoNetworkConnectorSettings;
-    private readonly endpointSearch = "/srv/dut/q";
+    private readonly endpointSearch = "/srv/api/search/records/_search";
     private readonly linkFormat = "/srv/dut/catalog.search#/metadata/{uuid}?tab=general";
+    private readonly parentId = "dataportal";
+    private readonly pageSize = 500;
+    private readonly sourceFields = [
+        "uuid",
+        "resourceTitleObject",
+        "resourceAbstractObject",
+        "lineageObject",
+        "link",
+        "overview",
+        "cl_topic",
+        "publicationDateForResource",
+        "creationDateForResource",
+        "revisionDateForResource"
+    ];
 
     constructor(settings: GeoNetworkConnectorSettings = {
         url: "",
@@ -21,111 +52,117 @@ export class GeoNetworkConnector implements LibraryConnector {
         this.settings = settings;
     }
 
+    private get baseUrl(): string {
+        return this.settings.url.replace(/\/+$/, "");
+    }
+
     public async getData(): Promise<LibraryConnectorData> {
         if (!(this.data.groups.length > 0 || this.data.layerConfigs.length > 0)) {
-            try {  
-                const groups = await this.getAllGroups();
-                const layerConfigs = new Array<LayerConfig>();
-                const recordGroups = new Array<LayerConfigGroup>();
+            const records = (await this.getAllRecords())
+                .map((hit) => this.parseRecord(hit?._source))
+                .filter((record): record is GeoNetworkRecord => record !== undefined && record.settingsList.length > 0);
 
-                for (let i = 0; i < groups.length; i++) {
-                    if (groups[i].id === "dataportal") continue;  // skip fake parent
-                    const { configs, subgroups } = await this.getLayerConfigs(groups[i]);
-                    layerConfigs.push(...configs);
-                    recordGroups.push(...subgroups);
-                }
-
-                this.data = new LibraryConnectorData([...groups, ...recordGroups], layerConfigs);
-            } catch (error) {
-                throw error;
-            }
+            const groups = this.getTopicGroups(records);
+            const { configs, subgroups } = await this.recordsToLayerConfigs(records);
+            this.data = new LibraryConnectorData([...groups, ...subgroups], configs);
         }
 
         return this.data;
     }
 
     /**
-     * Request all groups from CKAN, include groups for subgroups
-     * @returns List of LayerConfigGroup
+     * Requests all (public) metadata records that expose a WMS link, page by page.
+     * @returns The raw Elasticsearch hits
      */
-    private async getAllGroups(): Promise<Array<LayerConfigGroup>> {
-        try {
-            const request = `${this.settings.url}/srv/dut/q?_content_type=json&from=0&to=0`;
-            const result = await this.get(request);
+    private async getAllRecords(): Promise<Array<any>> {
+        const hits = new Array<any>();
+        const maxPages = 100; // safety guard against an API that ignores paging
 
-            if (result) {
-                return this.geoNetworkCategoriesToLayerGroups(result.summary.topicCats);
-            } else {
-                throw new Error("GeoNetwork Connector: Get getAllGroups request unsuccessful")
+        for (let page = 0; page < maxPages; page++) {
+            const result = await this.search({
+                from: page * this.pageSize,
+                size: this.pageSize,
+                track_total_hits: true,
+                query: {
+                    bool: {
+                        filter: [
+                            { term: { isTemplate: "n" } },
+                            { prefix: { linkProtocol: "OGC:WMS" } }
+                        ]
+                    }
+                },
+                sort: [
+                    { "resourceTitleObject.default.keyword": "asc" },
+                    { uuid: "asc" }
+                ],
+                _source: { includes: this.sourceFields }
+            });
+
+            const pageHits = result?.hits?.hits;
+            if (!Array.isArray(pageHits)) {
+                throw new Error("GeoNetwork Connector: unexpected search response");
             }
-        } catch (error) {
-            throw error;
+            hits.push(...pageHits);
+
+            const total = result.hits.total?.value ?? result.hits.total;
+            if (pageHits.length < this.pageSize || (typeof total === "number" && hits.length >= total)) break;
         }
+
+        return hits;
+    }
+
+    private parseRecord(source: any): GeoNetworkRecord | undefined {
+        if (!source?.uuid) return undefined;
+
+        const topics = this.toArray(source.cl_topic)
+            .filter((topic: any) => topic?.key)
+            .map((topic: any) => ({
+                key: String(topic.key),
+                label: this.normalizeWhitespace(this.localized(topic)) || String(topic.key)
+            }));
+
+        return {
+            uuid: String(source.uuid),
+            title: this.localized(source.resourceTitleObject) ?? String(source.uuid),
+            abstract: this.localized(source.resourceAbstractObject),
+            lineage: this.localized(source.lineageObject),
+            imageUrl: this.getImageUrl(source.overview),
+            dateCreated: this.toArray(source.publicationDateForResource)[0] ?? this.toArray(source.creationDateForResource)[0] ?? "",
+            dateRevision: this.toArray(source.revisionDateForResource)[0] ?? "",
+            topics,
+            settingsList: this.getSettings(source.link)
+        };
     }
 
     /**
-     * Request all packages and resources from CKAN
-     * @param type Either 'organization', 'group' or 'dataset'
-     * @returns The parsed LayerConfigs and any per-record subgroups
+     * Builds the group tree: a "Dataportal" root with one child group per ISO topic
+     * category that contains at least one layer, ordered by number of records.
      */
-    private async getLayerConfigs(group: LayerConfigGroup): Promise<{ configs: Array<LayerConfig>, subgroups: Array<LayerConfigGroup> }> {
-        const allConfigs = new Array<LayerConfig>();
-        const allSubgroups = new Array<LayerConfigGroup>();
-        const pageSize = 100;
-        const maxPages = 1000; // safety guard against an API that ignores paging
-        let from = 1;
-
-        try {
-            for (let page = 0; page < maxPages; page++) {
-                const to = from + pageSize - 1;
-                const suffix = `&topicCat=${group.id}&resultType=details&buildSummary=false&fast=index`;
-                const request = `${this.settings.url}/${this.endpointSearch}?_content_type=json&${suffix}&from=${from}&to=${to}`;
-                const result = await this.get(request);
-
-                if (!result?.metadata) break;
-
-                const { configs, subgroups } = await this.geoNetworkLayersToLayerConfigs(result, group.id);
-                allConfigs.push(...configs);
-                allSubgroups.push(...subgroups);
-
-                const returned = Array.isArray(result.metadata) ? result.metadata.length : 1;
-                if (returned < pageSize) break;
-
-                from += pageSize;
-            }
-        } catch (error) {
-            throw error;
-        }
-
-        return { configs: allConfigs, subgroups: allSubgroups };
-    }
-
-
-    /**
-     * Structure and convert groups returned from the GeoNetwork API into
-     * something usable.
-     * @param result Flat array of group results from CKAN
-     * @returns List of map-core LayerGroups with the correct parent and childs
-     */
-    private geoNetworkCategoriesToLayerGroups(result: Array<any>): Array<LayerConfigGroup> {
-        const parentId = "dataportal";
+    private getTopicGroups(records: Array<GeoNetworkRecord>): Array<LayerConfigGroup> {
         const groups = new Array<LayerConfigGroup>();
 
-        const dataportalGroup = new LayerConfigGroup("dataportal", "Dataportal", undefined);
+        const dataportalGroup = new LayerConfigGroup(this.parentId, "Dataportal", undefined);
         dataportalGroup.connector = {
             type: this.label,
             url: this.settings.url 
         }
         groups.push(dataportalGroup);
 
-        for (let i = 0; i < result.length; i++) {
-            const group = result[i];
-
-            // handle parent groups
-            if (group['@count'] > 0) {
-                const lg = new LayerConfigGroup(group['@name'], group['@label'], parentId);
-                groups.push(lg);
+        const topics = new Map<string, { label: string, count: number }>();
+        for (const record of records) {
+            for (const topic of record.topics) {
+                const entry = topics.get(topic.key);
+                if (entry) {
+                    entry.count++;
+                } else {
+                    topics.set(topic.key, { label: topic.label, count: 1 });
+                }
             }
+        }
+
+        const sorted = Array.from(topics.entries()).sort((a, b) => b[1].count - a[1].count);
+        for (const [key, { label }] of sorted) {
+            groups.push(new LayerConfigGroup(key, label, this.parentId));
         }
 
         if (this.debug) {
@@ -137,63 +174,23 @@ export class GeoNetworkConnector implements LibraryConnector {
         return groups;
     }
 
-    private async geoNetworkLayersToLayerConfigs(result: any, groupId: string): Promise<{ configs: Array<LayerConfig>, subgroups: Array<LayerConfigGroup> }> {
+    private async recordsToLayerConfigs(records: Array<GeoNetworkRecord>): Promise<{ configs: Array<LayerConfig>, subgroups: Array<LayerConfigGroup> }> {
         const configs = new Array<LayerConfig>();
         const subgroups = new Array<LayerConfigGroup>();
 
-        if(!result?.metadata) {
-            return { configs, subgroups };
-        }
-
-        const layers = Array.isArray(result.metadata) ? result.metadata : [result.metadata];
-
-        // Resolve settings per record first, so WMS capabilities can be fetched
-        // once per unique endpoint (cached) instead of once per layer.
-        const parsed: Array<{ l: any; settingsList: Array<any> }> = layers
-            .map((l: any) => ({ l, settingsList: this.getSettings(l.link) }))
-            .filter((entry: { l: any; settingsList: Array<any> }) => entry.settingsList.length > 0);
-
+        // Collect all WMS endpoints first, so capabilities are fetched once per unique endpoint.
         const urls: Array<string> = [];
-        for (const entry of parsed) {
-            for (const s of entry.settingsList) urls.push(s.url);
+        for (const record of records) {
+            for (const s of record.settingsList) urls.push(s.url);
         }
         const titleMap = await this.getWmsTitleMap(urls);
 
-        for (const { l, settingsList } of parsed) {
-            const multipleLayers = settingsList.length > 1;
-
-            // Records exposing multiple WMS layers are nested under a subgroup named
-            // after the record, so the near-identical child layers are easier to tell apart.
-            const childGroupId = multipleLayers ? l.identifier : groupId;
-            if (multipleLayers) {
-                subgroups.push(new LayerConfigGroup(l.identifier, l.title, groupId));
-            }
-
-            for (let j = 0; j < settingsList.length; j++) {
-                const layerSettings = settingsList[j];
-                const wmsTitle = titleMap.get(`${layerSettings.url}::${layerSettings.featureName}`) ?? layerSettings.featureName;
-                const lc = new LayerConfig({
-                    id: multipleLayers ? `${l.identifier}__${layerSettings.featureName}` : l.identifier,
-                    type: "wms",
-                    title: multipleLayers ? wmsTitle : l.title,
-                    description: l.abstract,
-                    groupId: childGroupId,
-                    imageUrl: this.getImageUrl(l.image),
-                    attribution: l.lineage,
-                    isBackground: false,
-                    legendUrl: undefined,
-                    defaultAddToManager: false,
-                    defaultOn: false,
-                    metadata: undefined,
-                    metadataUrl: '',
-                    metadataLink: this.settings.url + this.linkFormat.replace('{uuid}', l['geonet:info'].uuid),
-                    dateCreated: l.publicationDate ?? l.creationDate ?? "",
-                    dateRevision: l.revisionDate ?? "",
-                    settings: layerSettings,
-                    cameraPosition: undefined,
-                    tags: undefined
-                });
-                configs.push(lc);
+        for (const record of records) {
+            // A record is listed under each of its topic categories, as with the former per-topic queries.
+            for (const topic of record.topics) {
+                const { configs: recordConfigs, subgroups: recordSubgroups } = this.recordToLayerConfigs(record, topic.key, titleMap);
+                configs.push(...recordConfigs);
+                subgroups.push(...recordSubgroups);
             }
         }
 
@@ -201,6 +198,47 @@ export class GeoNetworkConnector implements LibraryConnector {
             for(let i = 0; i < configs.length; i++) {
                console.log(configs[i]);
             }
+        }
+
+        return { configs, subgroups };
+    }
+
+    private recordToLayerConfigs(record: GeoNetworkRecord, groupId: string, titleMap: Map<string, string>): { configs: Array<LayerConfig>, subgroups: Array<LayerConfigGroup> } {
+        const configs = new Array<LayerConfig>();
+        const subgroups = new Array<LayerConfigGroup>();
+        const multipleLayers = record.settingsList.length > 1;
+
+        // Records exposing multiple WMS layers are nested under a subgroup named
+        // after the record, so the near-identical child layers are easier to tell apart.
+        // The subgroup id includes the topic, since a record can be listed under several topics.
+        const childGroupId = multipleLayers ? `${groupId}__${record.uuid}` : groupId;
+        if (multipleLayers) {
+            subgroups.push(new LayerConfigGroup(childGroupId, record.title, groupId));
+        }
+
+        for (const layerSettings of record.settingsList) {
+            const wmsTitle = titleMap.get(`${layerSettings.url}::${layerSettings.featureName}`) ?? layerSettings.featureName;
+            configs.push(new LayerConfig({
+                id: multipleLayers ? `${record.uuid}__${layerSettings.featureName}` : record.uuid,
+                type: "wms",
+                title: multipleLayers ? wmsTitle : record.title,
+                description: record.abstract,
+                groupId: childGroupId,
+                imageUrl: record.imageUrl,
+                attribution: record.lineage,
+                isBackground: false,
+                legendUrl: undefined,
+                defaultAddToManager: false,
+                defaultOn: false,
+                metadata: undefined,
+                metadataUrl: '',
+                metadataLink: this.baseUrl + this.linkFormat.replace('{uuid}', encodeURIComponent(record.uuid)),
+                dateCreated: record.dateCreated,
+                dateRevision: record.dateRevision,
+                settings: layerSettings,
+                cameraPosition: undefined,
+                tags: undefined
+            }));
         }
 
         return { configs, subgroups };
@@ -232,50 +270,66 @@ export class GeoNetworkConnector implements LibraryConnector {
         return result ? result.value : undefined;
     }
 
-    private getImageUrl(image: any): string | undefined {
-        let imageUrl: string | undefined = undefined;
-        if (image instanceof Array) {
-            for (let i = 0; i < image.length; i++) {
-                imageUrl = image[i].startsWith('thumbnail') ? image[i] : undefined
-            }
-        } else {
-            imageUrl = image
-        }
-        return imageUrl?.split('|')[1];
+    /** Returns the first overview (thumbnail) url of a record */
+    private getImageUrl(overview: any): string | undefined {
+        const first = this.toArray(overview).find((o: any) => typeof o?.url === "string" && o.url.length > 0);
+        return first?.url;
     }
 
-    private getSettings(link: Array<string> | undefined): Array<any> {
+    /** Converts the record's OGC:WMS online resources into WMS layer settings */
+    private getSettings(link: any): Array<any> {
         const wmslinks: Array<any> = [];
-        try {
-            if (!link) {
-                return wmslinks;
-            }
-            const links = Array.isArray(link) ? link : [link];
-            for (let i = 0; i < links.length; i++) {
-                let l = links[i];
-                if (l.includes('OGC:WMS')) {
-                    let l_split = l.split('|');
-                    wmslinks.push({
-                        url: l_split[2].split('?')[0],
-                        type: 'wms',
-                        featureName: l_split[0],
-                        contenttype: 'image/png'
-                    });
-                }
-            }
-        } catch (error) {
-            console.error(error);
+        for (const l of this.toArray(link)) {
+            const protocol = typeof l?.protocol === "string" ? l.protocol : "";
+            if (!protocol.includes('OGC:WMS')) continue;
+
+            const url = this.localized(l.urlObject) ?? (typeof l.url === "string" ? l.url : undefined);
+            const featureName = this.localized(l.nameObject) ?? (typeof l.name === "string" ? l.name : undefined);
+            if (!url || !featureName) continue;
+
+            wmslinks.push({
+                url: url.split('?')[0],
+                type: 'wms',
+                featureName: featureName.trim(),
+                contenttype: 'image/png'
+            });
         }
         return wmslinks;
     }
 
+    /** Returns the default-language value of a GeoNetwork multilingual object (`{ default, lang... }`) */
+    private localized(value: any): string | undefined {
+        if (typeof value === "string") return value;
+        const text = value?.default;
+        return typeof text === "string" && text.length > 0 ? text : undefined;
+    }
+
+    private normalizeWhitespace(value: string | undefined): string {
+        return (value ?? "").replace(/\s+/g, " ").trim();
+    }
+
+    private toArray(value: any): Array<any> {
+        if (value === undefined || value === null) return [];
+        return Array.isArray(value) ? value : [value];
+    }
+
     /**
-     * Simple fetch request to request JSON from the GeoNetwork API
-     * @param url  api request uri
-     * @returns parsed json response from CKAN
+     * Executes a search on the GeoNetwork 4 Elasticsearch API
+     * @param body Elasticsearch query body
+     * @returns parsed json search response
      */
-    private async get(url: string): Promise<any> {
-        const response = await fetch(url);
+    private async search(body: object): Promise<any> {
+        const response = await fetch(`${this.baseUrl}${this.endpointSearch}`, {
+            method: "POST",
+            headers: {
+                "Accept": "application/json",
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+        if (!response.ok) {
+            throw new Error(`GeoNetwork Connector: search request failed (${response.status} ${response.statusText})`);
+        }
         return await response.json();
     }
 
