@@ -9,8 +9,10 @@ export type GeneralConfig = {
 	 */
 	defaults?: Record<string, unknown>;
 	notFound?: {
-		/** Image shown on the not-found page. */
+		/** Image shown on the not-found page (`""` hides it). */
 		image?: string;
+		/** Logo shown in the not-found page's header bar (no header bar without one). */
+		logo?: string;
 		/** Link target of the not-found page button. */
 		redirect?: string;
 		/** Overrides for the `error.notFound.*` i18n keys (`title`, `description`, `redirectText`). */

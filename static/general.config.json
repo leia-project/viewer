@@ -1,13 +1,12 @@
 {
     "defaults": {
         "viewer": {
-            "logo": "images/leia_logo.png",
-            "colors": {
-                "header-color": "#161616"
-            }
+            "title": "3D viewer",
+            "logo": "images/leia_logo.png"
         }
     },
     "notFound": {
+        "logo": "images/Zeeland_logo.png",
         "image": "images/404_Pagenotfound.webp",
         "redirect": "https://virtueel.zeeland.nl/",
         "translations": {

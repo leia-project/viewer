@@ -9,7 +9,7 @@
 
 
 {#if $page.status === 404}
-	<PageNotFound redirect={notFound?.redirect} image={notFound?.image} />
+	<PageNotFound redirect={notFound?.redirect} image={notFound?.image} logo={notFound?.logo} />
 {:else}
 	<h1>{$page.status}</h1>
 	<p>{$page.error?.message}</p>
