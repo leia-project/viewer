@@ -10,6 +10,7 @@ import { getCameraPositionFromBoundingSphere } from "../utils/layer-utils";
 import type { Breach } from "$lib/components/tools/MapToolFlooding/layer-controller";
 import LayerControlFlood from "$lib/components/layer-controls/LayerControlFlood/LayerControlFlood.svelte";
 import type { Region } from "$lib/components/tools/MapToolRainStress/layer-controller";
+import { RainTerrainFallback, rainGridTriangles } from "./rain-terrain-fallback";
 
 
 interface FloodLayerContents {
@@ -34,6 +35,7 @@ interface DynamicWaterLevelOptions {
 	gridSpacingInMeters: number;
 	url: string;
 	alpha: number;
+	rainTerrainFallback: boolean;
 }
 
 interface WaterLevel {
@@ -51,6 +53,9 @@ class DynamicWaterLevel {
 	public primitive?: Cesium.Primitive;
 	public alpha: Writable<number>;
 	public contents?: FloodLayerContents;
+	private readonly useRainTerrainFallback: boolean;
+	private rainTerrainFallback?: RainTerrainFallback;
+	private rainFrames?: { lower: WaterLevel; upper: WaterLevel; progress: number };
 	private material?: Cesium.Material;
 	private timeUnsubscriber?: Unsubscriber;
 	private alphaUnsubscriber?: Unsubscriber;
@@ -91,6 +96,7 @@ class DynamicWaterLevel {
 		this.time = writable(0);
 		this.gridSpacingInMeters = options.gridSpacingInMeters;
 		this.baseUrl = new URL(options.url);
+		this.useRainTerrainFallback = options.rainTerrainFallback;
 		this.verticalExaggeration = writable(1);
 		this.alpha = writable(options.alpha);
 		this.addListeners();
@@ -110,39 +116,48 @@ class DynamicWaterLevel {
 		this.verticalExaggerationUnsubscriber?.();
 	}
 
-	public async load(endpoint: string): Promise<void> {
+	public async load(endpoint: string, isCurrent: () => boolean = () => true): Promise<void> {
 		const scenarioUrl = new URL(endpoint, this.baseUrl);
-		this.contents = await this.loadContents(`${scenarioUrl.href}/layer.json`);
-		await this.loadImages(scenarioUrl, this.contents);
-		this.setUniforms(true);
-		await this.createMesh(this.contents);
+		const contents = await this.loadContents(`${scenarioUrl.href}/layer.json`);
+		if (!isCurrent()) return;
+		if (this.useRainTerrainFallback && (
+			!contents.flood_planes.paths.length ||
+			![...contents.sw, ...contents.ne, contents.terrain.scaling.min, contents.terrain.scaling.max].every(Number.isFinite) ||
+			contents.sw[0] >= contents.ne[0] || contents.sw[1] >= contents.ne[1] ||
+			contents.terrain.scaling.min >= contents.terrain.scaling.max
+		)) {
+			throw new Error("Invalid bounds, elevation range or frame list for BRS rain terrain fallback");
+		}
+		const { terrainImage, waterLevels } = await this.loadImages(scenarioUrl, contents);
+		if (!isCurrent()) return;
+		this.contents = contents;
+		this.uniformMap.uTerrain.value = terrainImage;
+		this.waterLevels = waterLevels;
+		if (!this.useRainTerrainFallback) this.setUniforms(true);
+		this.createMesh(contents, terrainImage);
+		if (this.useRainTerrainFallback) this.setUniforms(true);
 	}
 
 	private async loadContents(url: string): Promise<FloodLayerContents> {
 		return fetch(url).then((response) => response.json());
 	}
 
-	private async loadImages(scenarioUrl: URL, contents: FloodLayerContents): Promise<boolean> {
+	private async loadImages(scenarioUrl: URL, contents: FloodLayerContents): Promise<{
+		terrainImage: WaterLevel["image"];
+		waterLevels: WaterLevel[];
+	}> {
 		const terrainImage = await this.loadImage(`${scenarioUrl.href}/${contents.terrain.path}`);
 		if (!terrainImage) {
 			throw new Error("Failed to load terrain image");
 		}
-		this.uniformMap.uTerrain.value = terrainImage;
 		const loadWaterLevelPromises = contents.flood_planes.paths.map(async (path: string, i: number) => {
 			const image = await this.loadImage(`${scenarioUrl.href}/${path}`);
 			if (!image) {
-				throw new Error("Failed to load terrain image");
+				throw new Error(`Failed to load water depth image: ${path}`);
 			}
-			if (image) return { time: i, image: image };
+			return { time: i, image };
 		});
-		const loadedWaterLevels = await Promise.all(loadWaterLevelPromises);
-		this.waterLevels = [];
-		for (const waterLevel of loadedWaterLevels) {
-			if (waterLevel) {
-				this.waterLevels.push(waterLevel);
-			}
-		}
-		return true;
+		return { terrainImage, waterLevels: await Promise.all(loadWaterLevelPromises) };
 	}
 
 	private async loadImage(url: string): Promise<ImageBitmap | HTMLImageElement | undefined> {
@@ -179,7 +194,7 @@ class DynamicWaterLevel {
 	    }
 	
 	    const [lowerLowerBound, lowerBound, upperBound, upperUpperBound] = this.findClosestWaterLevels();
-	    if (lowerBound === undefined || !upperBound === undefined) return;
+	    if (lowerBound === undefined || upperBound === undefined) return;
 	
 	    let slotTextureT1: number;
 	    const textureT1 = this.floodTextureMapping.find((mapping) => mapping.time === lowerBound.time);
@@ -240,8 +255,34 @@ class DynamicWaterLevel {
 	      this.material.uniforms.u_flood_t2 = slotTextureT2;
 	      this.material.uniforms.u_alpha = get(this.alpha);
 	    }
+		if (this.rainTerrainFallback) this.rainFrames = { lower: lowerBound, upper: upperBound, progress };
 	    this.map.refresh();
 	  }
+
+	public sampleRainDepth(position: Cesium.Cartographic): number | undefined {
+		if (!this.rainFrames || !this.primitive?.show || get(this.alpha) <= 0) return;
+		const { lower, upper, progress } = this.rainFrames;
+		return this.rainTerrainFallback?.sampleDepth(position, lower.image, upper.image, progress);
+	}
+
+	public setRainTerrainVisible(visible: boolean): void {
+		this.rainTerrainFallback?.setVisible(visible);
+	}
+
+	public clearRainTerrain(): void {
+		if (!this.rainTerrainFallback) return;
+		this.rainTerrainFallback.destroy();
+		this.rainTerrainFallback = undefined;
+		this.rainFrames = undefined;
+		this.material = undefined;
+		this.contents = undefined;
+		this.waterLevels = [];
+		for (const uniform of Object.values<{ value: unknown }>(this.uniformMap)) uniform.value = undefined;
+		for (const mapping of this.floodTextureMapping) {
+			mapping.time = undefined;
+			mapping.image = undefined;
+		}
+	}
 
 	private findClosestWaterLevels(): [WaterLevel, WaterLevel, WaterLevel, WaterLevel] {
 		let lowerBound = this.waterLevels[0];
@@ -267,7 +308,7 @@ class DynamicWaterLevel {
 		return { latDegrees, lonDegrees };
 	}
 	
-	private async createMesh(contents: FloodLayerContents): Promise<void> {
+	private createMesh(contents: FloodLayerContents, terrainImage: WaterLevel["image"]): void {
 		const terrainScalingMin = contents.terrain.scaling.min;
 		const terrainScalingMax = contents.terrain.scaling.max;
 		const floodPlaneClassMapping = Object.values(contents.flood_planes.class_mapping).map(num => {
@@ -295,46 +336,22 @@ class DynamicWaterLevel {
 				coordinates2D.push([lon, lat]);
 			}
 		}
-		const delaunay = Delaunay.from(coordinates2D);
-		const triangles = delaunay.triangles;
+		const triangles = this.useRainTerrainFallback
+			? rainGridTriangles(lonSteps, latSteps)
+			: Delaunay.from(coordinates2D).triangles;
 
-		const pos = new Float64Array(triangles.length * 3);
-		const st = new Float32Array(triangles.length * 2);
-		//const indices = new Uint32Array(triangles);
-
-		for (let i = 0; i < triangles.length; i += 3) {
-			const vertexIndex1 = triangles[i];
-			const vertexIndex2 = triangles[i + 1];
-			const vertexIndex3 = triangles[i + 2];
-			
-			const vertex1 = Cesium.Cartesian3.fromDegrees(coordinates2D[vertexIndex1][0], coordinates2D[vertexIndex1][1], 0);
-			const vertex2 = Cesium.Cartesian3.fromDegrees(coordinates2D[vertexIndex2][0], coordinates2D[vertexIndex2][1], 0);
-			const vertex3 = Cesium.Cartesian3.fromDegrees(coordinates2D[vertexIndex3][0], coordinates2D[vertexIndex3][1], 0);
-
-			const vertices = [vertex1, vertex2, vertex3];
-			for (let j = 0; j < 3; j++) {
-				pos[(i + j) * 3] = vertices[j].x;
-				pos[(i + j) * 3 + 1] = vertices[j].y;
-				pos[(i + j) * 3 + 2] = vertices[j].z;
-			}
-
-			const uv1 = [
-				(coordinates2D[vertexIndex1][0] - lonStart) / (lonEnd - lonStart),
-				(coordinates2D[vertexIndex1][1] - latStart) / (latEnd - latStart)
-			];
-			const uv2 = [
-				(coordinates2D[vertexIndex2][0] - lonStart) / (lonEnd - lonStart),
-				(coordinates2D[vertexIndex2][1] - latStart) / (latEnd - latStart)
-			];
-			const uv3 = [
-				(coordinates2D[vertexIndex3][0] - lonStart) / (lonEnd - lonStart),
-				(coordinates2D[vertexIndex3][1] - latStart) / (latEnd - latStart)
-			];
-			const uvs = [uv1, uv2, uv3];
-			for (let j = 0; j < 3; j++) {
-				st[(i + j) * 2] = uvs[j][0];
-				st[(i + j) * 2 + 1] = uvs[j][1];
-			}
+		const vertexCount = this.useRainTerrainFallback ? coordinates2D.length : triangles.length;
+		const pos = new Float64Array(vertexCount * 3);
+		const st = new Float32Array(vertexCount * 2);
+		const vertex = new Cesium.Cartesian3();
+		for (let i = 0; i < vertexCount; i++) {
+			const [lon, lat] = coordinates2D[this.useRainTerrainFallback ? i : triangles[i]];
+			Cesium.Cartesian3.fromDegrees(lon, lat, 0, undefined, vertex);
+			pos[i * 3] = vertex.x;
+			pos[i * 3 + 1] = vertex.y;
+			pos[i * 3 + 2] = vertex.z;
+			st[i * 2] = (lon - lonStart) / (lonEnd - lonStart);
+			st[i * 2 + 1] = (lat - latStart) / (latEnd - latStart);
 		}
 		
 		const geometry = new Cesium.Geometry({
@@ -353,11 +370,10 @@ class DynamicWaterLevel {
 				})
 			},
 			primitiveType: Cesium.PrimitiveType.TRIANGLES,
+			indices: this.useRainTerrainFallback ? triangles : undefined,
 			boundingSphere: Cesium.BoundingSphere.fromVertices(Array.from(pos))
-			//indices: indices,
-			//modelMatrix: Cesium.Matrix4.IDENTITY		
 		});
-		Cesium.GeometryPipeline.compressVertices(geometry);
+		if (!this.useRainTerrainFallback) Cesium.GeometryPipeline.compressVertices(geometry);
 
 		const instance = new Cesium.GeometryInstance({
 			geometry: geometry,
@@ -522,6 +538,19 @@ class DynamicWaterLevel {
 			}
 		`;
 
+		if (this.useRainTerrainFallback) {
+			this.rainTerrainFallback = new RainTerrainFallback({
+				scene: this.map.viewer.scene,
+				sw: contents.sw,
+				ne: contents.ne,
+				gridStep: new Cesium.Cartesian2(lonDegrees / (lonEnd - lonStart), latDegrees / (latEnd - latStart)),
+				terrain: terrainImage,
+				terrainMin: terrainScalingMin,
+				terrainMax: terrainScalingMax,
+				classMapping: contents.flood_planes.class_mapping
+			});
+			this.material = this.rainTerrainFallback.material;
+		}
 		this.material = this.material ?? new Cesium.Material({
 			fabric: {
 				type : 'CustomDynamicPlaneMaterial',
@@ -564,8 +593,8 @@ class DynamicWaterLevel {
 
 		const appearance = new Cesium.MaterialAppearance({
 			material: this.material,
-			vertexShaderSource: vertexShader,
-			fragmentShaderSource: fragmentShader,
+			vertexShaderSource: this.rainTerrainFallback?.vertexShader ?? vertexShader,
+			fragmentShaderSource: this.rainTerrainFallback?.fragmentShader ?? fragmentShader,
 			translucent: true,
 			flat: true,
 			faceForward: false,
@@ -576,6 +605,7 @@ class DynamicWaterLevel {
 		this.primitive = new Cesium.Primitive({
 			geometryInstances: [instance],
 			asynchronous: false,
+			compressVertices: !this.useRainTerrainFallback,
 			appearance: appearance,
 			shadows: Cesium.ShadowMode.DISABLED
 		});
@@ -592,6 +622,7 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 	public _time: Writable<number> = writable(0);
 
 	private timeUnsubscriber!: Unsubscriber;
+	private rainLoadVersion = 0;
 	private boundingSphere: Cesium.BoundingSphere | undefined;
 	public loaded: Writable<boolean> = writable(false);
 	public error: Writable<boolean> = writable(false);
@@ -603,11 +634,16 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 			map: this.map,
 			gridSpacingInMeters: this.config.settings.resolution,
 			url: this.config.settings.url,
-			alpha: get(this.opacity) / 100
+			alpha: get(this.opacity) / 100,
+			rainTerrainFallback: this.hasRainTerrainFallback
 		});
 
 		this.addControl();
 		this.addListeners();
+	}
+
+	public get hasRainTerrainFallback(): boolean {
+		return this.config.settings.rainTerrainFallback === true;
 	}
 
 	private addListeners(): void {
@@ -659,10 +695,13 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 	public async loadRainfallScenario(region: Region, scenario: string): Promise<void> {
 		this.loaded.set(false);
 		this.error.set(false);
+		this.clear();
+		const version = this.rainLoadVersion;
+		const isCurrent = () => !this.hasRainTerrainFallback || version === this.rainLoadVersion;
 		try {
-			this.clear();
 			const endpoint = `uurbeelden_${scenario}mm/${region.properties.naam}_${scenario}`;
-			await this.source.load(endpoint);
+			await this.source.load(endpoint, isCurrent);
+			if (!isCurrent()) return;
 			if (this.source.contents) {
 				const { ne, sw } = this.source.contents;
 				const rectangle = Cesium.Rectangle.fromDegrees(sw[0], sw[1], ne[0], ne[1]);
@@ -672,6 +711,8 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 			this.loaded.set(true);
 			this.addToMap();
 		} catch(e) {
+			if (!isCurrent()) return;
+			this.source.clearRainTerrain();
 			console.error(`Could not load rainfall scenario '${scenario}' for region '${region.properties.naam}'`, e);
 			this.error.set(true);
 		} 
@@ -679,10 +720,12 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 	}
 
 	public clear(): void {
+		this.rainLoadVersion++;
 		if (this.source.primitive) {
-			this.map.viewer.scene.primitives.remove(this.source.primitive); // Primitive is automatically destroyed
+			if (!this.map.viewer.scene.primitives.remove(this.source.primitive)) this.source.primitive.destroy();
 			this.source.primitive = undefined;
 		}
+		this.source.clearRainTerrain();
 	}
 
 	public async addToMap(): Promise<void> {
@@ -701,20 +744,20 @@ export class FloodLayer extends CesiumLayer<DynamicWaterLevel> {
 		this.removeControl();
 		this.timeUnsubscriber();
 		this.source?.removeListeners();
-		if (this.source.primitive) {
-			this.map.viewer.scene.primitives.remove(this.source.primitive);
-		}
+		this.clear();
 	}
 
 	public show(): void {
 		if (!this.loaded) return;
 		if (this.source.primitive) this.source.primitive.show = true;
+		this.source.setRainTerrainVisible(!!this.source.primitive);
 		this.map.refresh();
 	}
 
 	public hide(): void {
 		if (!this.loaded) return;
 		if (this.source.primitive) this.source.primitive.show = false;
+		this.source.setRainTerrainVisible(false);
 		this.map.refresh();
 	}
 

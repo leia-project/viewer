@@ -74,6 +74,16 @@ end with `/`. For local data, set it to `http://localhost:8000/` in the active
 configuration and serve the directory containing the `uurbeelden_200mm` and
 `uurbeelden_300mm` folders with a CORS-enabled HTTP server.
 
+For BRS, set `rainStress.settings.rainTerrainFallback` to `true`. In 3D, the rain
+mesh stays visible above the terrain; where opaque terrain covers the mesh,
+the terrain takes on the same animated blue depth colours. The depth gauge
+reads the scenario data in both cases. This setting defaults to `false` and
+does not affect the Flooding tool.
+
+For PDOK Terrain, set `"vertexNormals": false` on its `terrainProviders` entry.
+The tiles lack the advertised normals, so vertex lighting darkens both the
+aerial imagery and the rain colours painted on the terrain.
+
 The expected structure is:
 
 ```text

@@ -47,7 +47,10 @@
 		}
 	}
 
-	const depthGauge = new DepthGauge(map);
+	const { rainfallLayer } = rainfallLayerController;
+	const depthGauge = new DepthGauge(map, rainfallLayer.hasRainTerrainFallback
+		? (position) => rainfallLayer.source.sampleRainDepth(position)
+		: undefined);
 	let depthGaugeEnabled = false;
 
 	// Create a writable store for depthGaugeButtonDisabled
@@ -63,7 +66,7 @@
 </script>
 
 
-{#if !$rainfallLayerLoaded}
+{#if !$rainfallLayerLoaded && !$error}
 	<div class="loading-wrapper">
 		<Loading withOverlay={false} small />
 	</div>

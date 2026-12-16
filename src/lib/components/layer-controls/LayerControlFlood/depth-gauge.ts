@@ -11,15 +11,32 @@ export class DepthGauge {
 	private measurementId: number;
 	private movingPoint: Cesium.Entity | undefined;
 	private previousAnimateState: boolean = false;
+	private rasterReadFailed = false;
 	public isDisabled: Writable<boolean> = writable(true);
 
 	//TODO: for some reason turboclicking auto-zooms to the point. No idea why.
 	private leftClickHandle = (m: any) => {
 		if (get(this.isDisabled)) return;
-		this.createFloodMeasurement(this.getCartesian2(m));
+		const location = this.getCartesian2(m);
+		if (this.sampleRainDepth) {
+			const points = this.pickRainDepth(location);
+			if (points) {
+				const measurement = this.addMeasurement();
+				measurement.addPoint(points.water);
+				measurement.addPoint(points.ground);
+			}
+		} else {
+			this.createFloodMeasurement(location);
+		}
 	}
 
 	private moveHandle = (m: any) => {
+		if (this.sampleRainDepth) {
+			const points = !get(this.isDisabled) && this.pickRainDepth(this.getCartesian2(m));
+			if (points) this.movePointTo(points.water);
+			else this.removeMovingPoint();
+			return;
+		}
 		const picked = this.map.viewer.scene.pick(m);
 		if (picked?.primitive?.type === "flood") {
 			this.drawPointMove(this.getCartesian2(m));
@@ -28,7 +45,7 @@ export class DepthGauge {
 		}
 	}
 
-	constructor(map: Map) {
+	constructor(map: Map, private readonly sampleRainDepth?: (position: Cesium.Cartographic) => number | undefined) {
 		this.map = map;
 		this.measurementId = 0;
 
@@ -72,8 +89,32 @@ export class DepthGauge {
 
 	private drawPointMove(location: Cesium.Cartesian2): void {
 		const picked = this.map.viewer.scene.pickPosition(location);
-		if (!this.movingPoint) this.addMovingPoint(picked);
-		if (this.movingPoint) this.movingPoint.position = new Cesium.ConstantPositionProperty(picked);
+		if (picked) this.movePointTo(picked);
+	}
+
+	private movePointTo(position: Cesium.Cartesian3): void {
+		if (!this.movingPoint) this.addMovingPoint(position);
+		else this.movingPoint.position = new Cesium.ConstantPositionProperty(position);
+	}
+
+	private pickRainDepth(location: Cesium.Cartesian2): { ground: Cesium.Cartesian3; water: Cesium.Cartesian3 } | undefined {
+		if (this.rasterReadFailed) return;
+		const { scene } = this.map.viewer;
+		const ray = scene.camera.getPickRay(location);
+		const ground = ray && scene.globe.pick(ray, scene);
+		if (!ground) return;
+		const position = Cesium.Cartographic.fromCartesian(ground);
+		let depth: number | undefined;
+		try {
+			depth = this.sampleRainDepth?.(position);
+		} catch (error) {
+			console.error("Could not read the rain depth gauge raster", error);
+			this.rasterReadFailed = true;
+			return;
+		}
+		if (!depth) return;
+		position.height += depth;
+		return { ground, water: Cesium.Cartographic.toCartesian(position) };
 	}
 
 	private createFloodMeasurement(location: Cesium.Cartesian2): void {

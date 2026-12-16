@@ -9,6 +9,7 @@ import { LayerConfigGroup } from "$lib/map-core/layer-config-group";
 export interface RainfallToolSettings {
     scenariosBaseUrl: string;
     regionsUrl: string;
+    rainTerrainFallback?: boolean;
 };
  
 export interface Region {
@@ -45,7 +46,7 @@ export class RainfallLayerController {
         this.selectedScenario = selectedScenario;
         this.map.layerLibrary.addLayerConfigGroup(this.layerConfigGroup);
         this.geoJsonLayer = this.addGeoJsonLayer();
-        this.rainfallLayer = this.addFloodLayer(settings.scenariosBaseUrl);
+        this.rainfallLayer = this.addFloodLayer(settings);
  
         this.activeRegion.subscribe(() => {
             this.selectedScenario.set(undefined);
@@ -100,7 +101,7 @@ export class RainfallLayerController {
         return layer;
     }
  
-    private addFloodLayer(baseUrl: string): FloodLayer {
+    private addFloodLayer(settings: RainfallToolSettings): FloodLayer {
         const layerConfig = new LayerConfig({
             id: "flood_layer_rainfall",
             type: "flood",
@@ -114,7 +115,8 @@ export class RainfallLayerController {
             opacity: 20,
             settings: {
                 resolution: 50,
-                url: baseUrl
+                url: settings.scenariosBaseUrl,
+                rainTerrainFallback: settings.rainTerrainFallback === true
             }
         });
         this.map.layerLibrary.addLayerConfig(layerConfig);
