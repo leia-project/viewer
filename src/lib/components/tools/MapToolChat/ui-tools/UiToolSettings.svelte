@@ -2,13 +2,19 @@
 	import { _ } from "svelte-i18n";
 
 	import { UI_TOOLS } from "./tools";
-	import { uiToolApproval, setApproval } from "./settings";
+	import { approvalFor, configToolApproval, setApproval, uiToolApproval } from "./settings";
 	import { Checkbox } from "carbon-components-svelte";
 
 	/* Per soort instructie: meteen uitvoeren zodra de assistent erom vraagt, of eerst
-	   om akkoord vragen. Zonder keuze van de gebruiker geldt de standaard van de tool.
+	   om akkoord vragen. Welke waarde geldt, staat in approvalFor (settings.ts).
 	   Een tool zonder vertaling (`tools.chat.uiTools.<naam>`) toont zijn naam. */
 	const label = (name: string) => $_(`tools.chat.uiTools.${name}`, { default: name });
+
+	/* Op `change`, niet op `check`: Carbon stuurt `check` ook als de waarde van buitenaf
+	   verandert, en dan zou een waarde uit de config als keuze van de gebruiker bewaard worden. */
+	function choose(toolName: string, event: Event) {
+		setApproval(toolName, (event.target as HTMLInputElement).checked ? "auto" : "ask");
+	}
 </script>
 
 <div class="ui-settings">
@@ -16,8 +22,8 @@
 	<span class="ui-settings__hint">{$_("tools.chat.settingsHint")}</span>
 	<!-- Een vraag aan de gebruiker heeft geen goedkeuring nodig. -->
 	{#each UI_TOOLS.filter((tool) => !tool.interactive) as tool}
-		<Checkbox checked={($uiToolApproval[tool.name] ?? tool.defaultApproval) === "auto"} 
-		on:check={(event) => setApproval(tool.name, event.detail ? "auto" : "ask")}
+		<Checkbox checked={approvalFor(tool, $uiToolApproval, $configToolApproval) === "auto"}
+		on:change={(event) => choose(tool.name, event)}
 		labelText={label(tool.name)} />
 	{/each}
 </div>

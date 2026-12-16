@@ -12,7 +12,7 @@ import { exportConversation } from "./conversation-export";
 import { authHeaders, getUserKey } from "./user-key";
 import { getUiTool, toAgUiTools } from "./ui-tools/tools";
 import { labelLayers, layerProperties, newId } from "./ui-tools/layers";
-import { uiToolApproval, setApproval } from "./ui-tools/settings";
+import { approvalFor, configToolApproval, setApproval, uiToolApproval } from "./ui-tools/settings";
 import type { UiTool } from "./ui-tools/types";
 import { ANSWERED_IN_OWN_WORDS, describeAnswers, type AskArgs } from "./ui-tools/tools";
 
@@ -188,7 +188,7 @@ export function createChatSession(getMap: () => Map | undefined): ChatSession {
 		}
 
 		push({ type: "ui", toolCallId, toolName, summary: tool.describe(args), status: "awaiting" });
-		if ((get(uiToolApproval)[toolName] ?? tool.defaultApproval) === "auto") {
+		if (approvalFor(tool, get(uiToolApproval), get(configToolApproval)) === "auto") {
 			runUi(toolCallId, { tool, args });
 		} else {
 			awaiting[toolCallId] = { tool, args };

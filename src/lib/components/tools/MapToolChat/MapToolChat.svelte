@@ -11,6 +11,7 @@
 	import GaiaLayersSection from "./GaiaLayers/GaiaLayersSection.svelte";
 	import { chatApiUrl, chatExamplePrompts, datasetsChanged } from "./chat-store";
 	import { addGaiaLayers } from "./GaiaLayers/gaia-layers";
+	import { configToolApproval } from "./ui-tools/settings";
 	import { _ } from "svelte-i18n";
 
 	const { registerTool, selectedTool, map } = getContext<any>("mapTools");
@@ -28,6 +29,7 @@
 	tool.settings.subscribe((settings) => {
 		chatApiUrl.set(settings?.apiUrl);
 		chatExamplePrompts.set(settings?.examplePrompts ?? []);
+		configToolApproval.set(settings?.toolApproval ?? {});
 	});
 
 	const layers = map.layers;

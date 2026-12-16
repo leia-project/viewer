@@ -1411,6 +1411,46 @@ The panel lists the configured data layers as a flat set of cards, in config ord
 
 
 
+#### chat
+
+Chat panel for asking an AI assistant questions about the data. Requires a Gaia backend. The assistant can also give the viewer instructions, such as adding a layer or moving the map.
+
+|value|description|type|
+|-|-|-|
+|apiUrl|URL of the Gaia backend, without trailing slash|string|
+|examplePrompts|Example questions shown while the conversation is still empty|Array<string>|
+|toolApproval|Per instruction: `auto` runs it right away, `ask` asks the user first. Instructions that are not listed keep their default|object|
+
+Instructions that can be used in `toolApproval`:
+
+|instruction|what it does|default|
+|-|-|-|
+|add_layer|Add a layer to the map|ask|
+|remove_layer|Remove a layer from the map|ask|
+|delete_dataset|Delete a dataset from the database|ask|
+|fly_to|Move the map to a layer|auto|
+|zoom_to_location|Move the map to a place|auto|
+|set_layer_visibility|Show or hide a layer|auto|
+|color_layer_by_property|Colour a layer by a property|auto|
+|set_layer_style|Set the colours of a layer|auto|
+
+`toolApproval` only sets the starting value, it is not a restriction. Users can change it per instruction in the chat settings. Their choice is stored in their browser and takes precedence over the config.
+
+```json
+{
+	"id": "chat",
+	"enabled": true,
+	"settings": {
+		"apiUrl": "http://localhost:8000",
+		"examplePrompts": ["Which data is available?"],
+		"toolApproval": {
+			"add_layer": "auto",
+			"delete_dataset": "ask"
+		}
+	}
+}
+```
+
 #### language
 
 Header tool to enable switching between different languages. If this tool is not included or disabled, Dutch is used.

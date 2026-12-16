@@ -1591,7 +1591,12 @@
                     "Welke data is beschikbaar?",
                     "Wat is de grootste gemeente van Zeeland?",
                     "Waar in Zeeland vind ik de meeste rotondes?"
-                ]
+                ],
+                "toolApproval": {
+                    "add_layer": "ask",
+                    "remove_layer": "ask",
+                    "delete_dataset": "ask"
+                }
             }
         }
     ]
