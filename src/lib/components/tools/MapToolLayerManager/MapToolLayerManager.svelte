@@ -1,6 +1,6 @@
 <script lang="ts">
     import { getContext } from "svelte";
-    import { writable, get } from "svelte/store";
+    import { writable, get, type Writable } from "svelte/store";
     import { _ } from "svelte-i18n";
     import { RadioButtonGroup, RadioButton, Accordion } from "carbon-components-svelte";  
 
@@ -38,6 +38,8 @@
 
     $: libraryGroups = library.groups;
     $: groupsWithLayers = getGroupsWithLayers($layers);
+
+    const groupOpenStates: Record<string, Writable<boolean>> = {};
 
     // set the groups array, derived from the layers present in the layer manager
     let groups = Array<LayerManagerGroup>();
@@ -83,6 +85,12 @@
         for (let i = 0; i < layerConfigGroups.length; i++) {
             const group = layerConfigGroups[i];
             const layerManagerGroup = new LayerManagerGroup(group.id, group.title);
+            const openState = groupOpenStates[group.id];
+            if (openState) {
+                layerManagerGroup.open = openState;
+            } else {
+                groupOpenStates[group.id] = layerManagerGroup.open;
+            }
             layerManagerGroup.connector = group.connector;
             layerManagerGroup.toolGroup = group.toolGroup;
             // add layers belonging to this group to the layer manager group

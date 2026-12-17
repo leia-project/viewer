@@ -62,8 +62,8 @@ Output of the static build can be found in the ./build directory.
 
 With the static build there are 2 ways to load a configuration.
 
-1) Start the viewer with `?url=http://host.com/some_config.json`, the viewer will try to load the configuration from URL
-2) Place a file named config.json in the root directory of the build. When ?url is supplied the local file will not be used.
+1) Start the viewer with `?config=http://host.com/some_config.json`, the viewer will try to load the configuration from URL
+2) Place a file named config.json in the root directory of the build. When ?config is supplied the local file will not be used.
 
 An example config is stored in `./static/example.config.json`.
 
@@ -1536,7 +1536,7 @@ Tool to calculate and visualize car isochrones (travel-time areas) around an eco
 |value|description|type|
 |-|-|-|
 |apiUrl|OpenRouteService isochrones endpoint URL|string|
-|accountedPopulationGrowthLayerId|Layer id used to retrieve accounted population growth data|string|
+|accountedPopulationGrowthLayerId|Layer id used to retrieve accounted population growth data. The layer must be a GeoJSON layer with a `settings.url`: the tool downloads that document itself (once, when the tool is first opened) and only reads the attribute and each feature's centre point, so the layer does not need to be visible or loaded on the map|string|
 |accountedPopulationGrowthAttribute|Attribute name in the configured layer that contains the accounted population growth value|string|
 
 ```json
