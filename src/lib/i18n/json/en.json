@@ -334,7 +334,9 @@
             },
             "link": "Link",
             "open": "Open",
-            "noPdfViewer": "No online PDF viewer installed"
+            "noPdfViewer": "No online PDF viewer installed",
+            "move": "Drag to move",
+            "resize": "Drag to make bigger or smaller"
         },
         "measure": {
             "label": "Measure",
@@ -516,6 +518,57 @@
             "removeZoneAria": "Remove zone {code}",
             "zoomToZone": "Zoom to zone",
             "zoomToZoneAria": "Zoom to zone {code} on the map"
+        },
+        "analysis": {
+            "label": "Analysis",
+            "noLayer": "The 3D layer for the analysis is not yet loaded.",
+            "distance": {
+                "title": "Distance Analysis",
+                "hint": "Click on a building on the map, or place a building with the Place building tool. You can then color the buildings based on their distance to that location.",
+                "noCenter": "No building selected.",
+                "centerSet": "Center point selected.",
+                "on": "Distance Analysis on",
+                "off": "Distance Analysis off",
+                "rings": "Distances",
+                "red": "Red: up to (m)",
+                "yellow": "Yellow: up to (m)",
+                "green": "Green: up to (m)",
+                "beyond": "Blue: beyond",
+                "reset": "Default distances"
+            },
+            "shadow": {
+                "title": "Shadow",
+                "hint": "Turn on shadows and pick a time to see where buildings cast shadow on their surroundings.",
+                "show": "Show shadows",
+                "hour": "Time (hour)"
+            }
+        },
+        "placeBuilding": {
+            "label": "Place building",
+            "building": "Building",
+            "noBuildings": "There are no buildings in the config yet.",
+            "loadFailed": "The model could not be loaded.",
+            "place": "Place on the map",
+            "clickMap": "Click on the map where the building should go.",
+            "uploadTitle": "Your own BAG building",
+            "uploadHint": "Upload a 3DBAG CityJSON file: one building or a group of buildings. Then click on the map to place it.",
+            "upload": "Upload building",
+            "uploadFailed": "This file could not be read. Use a 3DBAG CityJSON file.",
+            "tabPlace": "Place",
+            "tabPlaced": "Placed",
+            "noPlaced": "No buildings placed yet. Choose a building and click Place on the map.",
+            "listHint": "Click on a building to edit it and go to it.",
+            "edit": "Edit",
+            "showBuilding": "Show placed building",
+            "hideUnderneath": "Remove existing buildings underneath",
+            "showSurroundings": "Show surrounding buildings",
+            "position": "Position",
+            "dragHint": "You can also drag the building over the map.",
+            "longitude": "X (longitude)",
+            "latitude": "Y (latitude)",
+            "height": "Z (height above ground, m)",
+            "heading": "Rotation (degrees)",
+            "remove": "Remove building"
         }
     },
     "errors": {
