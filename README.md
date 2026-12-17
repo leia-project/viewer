@@ -58,7 +58,7 @@ Output of the static build can be found in the ./build directory. Do not add ser
 
 With the static build there are 2 ways to load a configuration.
 
-1) Start the viewer with `?config=http://host.com/some_config.json`, the viewer will try to load the configuration from URL
+1) Start the viewer with `?config=some_config.json`, the viewer will load `some_config.json` from the config server (`CONFIG_SERVER_URL/some_config.json`). Without the `.json` suffix (`?config=some`) it tries `some.config.json` first, then `some.json`. Only a plain file name is accepted: full URLs and paths are ignored, so nobody can load a viewer config from another server
 2) Place a file named config.json in the root directory of the build. When ?config is supplied the local file will not be used.
 
 An example config is stored in `./static/example.config.json`.
