@@ -526,6 +526,11 @@
         }
     },
     "errors": {
+        "notFound": {
+            "title": "Pagina niet gevonden",
+            "description": "Het ingevoerde adres komt niet overeen met een beschikbare viewer.",
+            "redirectText": "Bekijk beschikbare viewers"
+        },
         "Drawing": {
             "invalidPolygon": "Ongeldig polygoon: Zorg ervoor dat het polygoon zichzelf niet snijdt."
         }

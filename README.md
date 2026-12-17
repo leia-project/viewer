@@ -42,9 +42,9 @@ npm run build
 
 ### Static build
 
-The default build will create a build which can be served with node and cannot be served statically because the build proccess automatically picks up server side scripts such as ./routes/+layour.server.ts. 
+The viewer is fully client-rendered and has no server-side scripts, so the same `src/routes` can also be built as a static site (a single-page app with an `index.html` fallback). Only the adapter differs: `svelte.config.js` picks `adapter-static` instead of `adapter-node` when `--adapter=static` is passed.
 
-Before building, it is important to configure the environment variable `APP_URL` in `.env`. Make sure this variable points to the base path of your application, for example `https://site.com/some/path/`.
+Before building, it is important to configure the environment variable `APP_URL` in `.env`. Make sure this variable points to the base path of your application, for example `https://site.com/some/path` (a trailing slash is allowed). Only its path (`/some/path`) is used: it becomes the SvelteKit base path, under which the app, its static files and Cesium's assets are served.
 
 Run the static build with:
 
@@ -52,17 +52,13 @@ Run the static build with:
 npm run build --adapter=static
 ```
 
-Output of the static build can be found in the ./build directory.
-
-### Changes made to make static build work
-
-`svelt.config.js` is configured to be able to run the 'normal' and static build, the static build will use a different routes folder `routes-static` which contains an altered version of +layout.svelte and does not include `+layout.server.ts`.
+Output of the static build can be found in the ./build directory. Do not add server-only files (`+page.server.ts`, `+layout.server.ts`, `+server.ts`, `hooks.server.ts`): they cannot run in the static build.
 
 ## Configure the viewer
 
 With the static build there are 2 ways to load a configuration.
 
-1) Start the viewer with `?config=http://host.com/some_config.json`, the viewer will try to load the configuration from URL
+1) Start the viewer with `?config=some_config.json`, the viewer will load `some_config.json` from the config server (`CONFIG_SERVER_URL/some_config.json`). Without the `.json` suffix (`?config=some`) it tries `some.config.json` first, then `some.json`. Only a plain file name is accepted: full URLs and paths are ignored, so nobody can load a viewer config from another server
 2) Place a file named config.json in the root directory of the build. When ?config is supplied the local file will not be used.
 
 An example config is stored in `./static/example.config.json`.

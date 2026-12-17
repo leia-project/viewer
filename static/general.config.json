@@ -1,0 +1,30 @@
+{
+    "defaults": {
+        "viewer": {
+            "title": "3D viewer",
+            "logo": "images/leia_logo.png"
+        }
+    },
+    "notFound": {
+        "logo": "images/Zeeland_logo.png",
+        "image": "images/404_Pagenotfound.webp",
+        "redirect": "https://virtueel.zeeland.nl/",
+        "translations": {
+            "nl": {
+                "title": "Pagina niet gevonden",
+                "description": "Het ingevoerde adres komt niet overeen met een beschikbare viewer.",
+                "redirectText": "Bekijk alle viewers van Zeeland"
+            },
+            "en": {
+                "title": "Page not found",
+                "description": "The address entered does not match any of the available viewers.",
+                "redirectText": "View all viewers of Zeeland"
+            },
+            "fr": {
+                "title": "Page non trouvée",
+                "description": "L'adresse saisie ne correspond à aucune visionneuse disponible.",
+                "redirectText": "Voir toutes les visionneuses de la Zélande"
+            }
+        }
+    }
+}

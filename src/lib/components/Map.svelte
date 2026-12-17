@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { get } from 'svelte/store';
 	import { _ } from 'svelte-i18n';
+	import { base } from '$app/paths';
 	import { app } from '$lib/app/app';
 	import { notifications } from "$lib/map-core/notifications/notifications";
 	import { Notification } from "$lib/map-core/notifications/notification";
@@ -27,10 +27,10 @@
 	let showProjectWidget = false;
 	
 	const unsubscribe = map.ready.subscribe((ready) => {
-		const configSettings = get(app.configSettings)
-		if (ready && configSettings && map.configured !== true) {
-			if (configSettings.configUrl !== "") {
-				map.setConfig(configSettings.configUrl);
+		const configUrl = app.configUrl; // In current setup, config URL never changes after initial load
+		if (ready && configUrl !== undefined && map.configured !== true) {
+			if (configUrl !== "") {
+				map.setConfig(configUrl, app.generalConfig?.defaults);
 			} else {
 				const notification = new Notification(NotificationType.ERROR, "Error", $_("general.notifications.noConfigText"), 15000, true, true);
 				notifications.send(notification);
@@ -39,8 +39,9 @@
 	});
 
 	onMount(async () => {
+		// Where Cesium loads its Workers/Assets/Widgets from (copied to /Cesium by viteStaticCopy); must be set before initialize
 		// @ts-ignore: now it exists
-		window.CESIUM_BASE_URL = `${process.env.APP_URL}/Cesium`;
+		window.CESIUM_BASE_URL = `${base}/Cesium`;
 		map.initialize(viewer, false);
 
 		map.configLoaded.subscribe((l) => {

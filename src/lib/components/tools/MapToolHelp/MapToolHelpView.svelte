@@ -7,6 +7,7 @@
     import { Modal } from "carbon-components-svelte";
 
     import { app } from '$lib/app/app';
+    import { base } from '$app/paths';
     import TabIntro from './Tabs/TabIntro.svelte';
     import TabMovement from './Tabs/TabMovement.svelte';
     import TabLibrary from './Tabs/TabLibrary.svelte';
@@ -46,7 +47,6 @@
     };
 
 	const map = app.map;
-    const base = process.env.APP_URL;
     const dispatch = createEventDispatcher();
 
     let selectedTab = 0;

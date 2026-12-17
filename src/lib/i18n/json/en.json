@@ -519,6 +519,11 @@
         }
     },
     "errors": {
+        "notFound": {
+            "title": "Page not found",
+            "description": "The address entered does not match any of the available viewers.",
+            "redirectText": "View available viewers"
+        },
         "Drawing": {
             "invalidPolygon": "Invalid polygon: The polygon cannot intersect itself."
         }
