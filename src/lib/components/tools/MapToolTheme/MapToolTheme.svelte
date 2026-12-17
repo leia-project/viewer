@@ -4,10 +4,10 @@
 	import { _ } from 'svelte-i18n';
 	import { RadioButtonGroup, RadioButton } from "carbon-components-svelte";
 	import { Legend } from 'carbon-icons-svelte';
-	import * as Cesium from 'cesium';
 
 	import type { CameraLocation } from "$lib/map-core/camera-location";
 	import { MapToolMenuOption } from '$lib/components/tools/MapToolMenuOption';
+	import { ThreedeeLayer } from "$lib/map-cesium/layers/threedee-layer";
 
 
 	export let id: string;
@@ -22,7 +22,6 @@
 	let selected: Writable<string> = writable('');
 	let legend: Array<{[k: string]: any}>;
 	let settings: Writable<any> = writable(undefined);
-	let tileset: any = undefined;
 	let themes: any = [];
 	let selectedTheme: any = undefined;
 	let hoverLegendIndex: number | undefined = undefined;
@@ -64,10 +63,17 @@
 
 	function addLayer(): void {
 		map.addLayerInternal(layerConfig);
-		const l = map.getLayerById(layerConfig.id);
-		tileset = l.source;
 		themeChanged(getThemeById(get(selected)));
 		showLayer();
+	}
+
+	function getThemeLayer(): ThreedeeLayer | undefined {
+		if (!layerConfig) {
+			return undefined;
+		}
+
+		const l = map.getLayerById(layerConfig.id);
+		return l instanceof ThreedeeLayer ? l : undefined;
 	}
 
 	function flyTo(): void {
@@ -99,55 +105,32 @@
 		return undefined;
 	}
 
+	// Styling goes through the layer so its opacity is preserved
 	function themeChanged(theme: any) {
-		if (!tileset || !theme) {
+		const layer = getThemeLayer();
+		if (!layer || !theme) {
 			return;
 		}
 
 		selectedTheme = theme;
-		tileset.style = new Cesium.Cesium3DTileStyle({
-			color: {
-				conditions: theme.conditions
-			}
-		});
-
 		legend = theme.legend;
-		map.refresh();
+		layer.setActiveTheme(theme);
 	}
 
 	function highlight(color: string, hoverIndex: number) {
 		hoverLegendIndex = hoverIndex;
-		const newConditions = [];
-
-		for (let i = 0; i < selectedTheme.conditions.length; i++) {
-			let condition = selectedTheme.conditions[i];
-			let conditionColor = condition[1];
-			let alpha = 0.1;
-
-			if (conditionColor.includes(color)) {
-				alpha = 1;
-			}
-
-			const newColor = conditionColor.replace('color(', '').replace(')', '');
-			newConditions.push([condition[0], `color(${newColor}, ${alpha})`]);
-		}
-
-		tileset.style = new Cesium.Cesium3DTileStyle({
-			color: {
-				conditions: newConditions
+		const indices: Array<number> = [];
+		selectedTheme.conditions.forEach((condition: [string, string], i: number) => {
+			if (condition[1].includes(color)) {
+				indices.push(i);
 			}
 		});
-		map.refresh();
+		getThemeLayer()?.highlightThemeConditions(indices);
 	}
 
 	function resetHighlight() {
 		hoverLegendIndex = undefined;
-		tileset.style = new Cesium.Cesium3DTileStyle({
-			color: {
-				conditions: selectedTheme.conditions
-			}
-		});
-		map.refresh();
+		getThemeLayer()?.highlightThemeConditions([]);
 	}
 </script>
 

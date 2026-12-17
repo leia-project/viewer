@@ -19,7 +19,8 @@
     registerTool(tool);
 
     tool.onToolButtonClick = (e: CustomEvent<any>) => {
-        showHelp();
+        // Set when the help is opened from a tool header, to start on that tool's tab.
+        showHelp(e?.detail?.helpToolId);
     };
 
     let helpView: MapToolHelpView | undefined = undefined;
@@ -37,7 +38,7 @@
         }
     });
 
-    function showHelp(): void {
+    function showHelp(initialToolId?: string): void {
         const container = getMapContainer();
 
         if (helpView) {
@@ -47,7 +48,8 @@
         helpView = new MapToolHelpView({
             target: container,
             props: {
-                showOnStart: get(showOnStart)
+                showOnStart: get(showOnStart),
+                initialToolId: typeof initialToolId === "string" ? initialToolId : undefined
             }
         });
 

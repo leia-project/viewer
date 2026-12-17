@@ -67,7 +67,7 @@
             "isBackground": false,
             "defaultAddToManager": true,
             "defaultOn": false,
-            "transparent": false,
+            "transparent": true,
             "opacity": 0,
             "attribution": "PDOK",
             "settings": {
@@ -103,28 +103,6 @@
                                 "color(\"#ededed\")"
                             ]
                         ]
-                    }
-                ]
-            }
-        },
-        {
-            "id": "geotop-voxel",
-            "type": "3dtiles-voxel",
-            "title": "GeoTOP Zeeland (voxels)",
-            "defaultAddToManager": true,
-            "transparent": true,
-            "settings": {
-                "url": "https://virtueel.zeeland.nl/tiles_other/bro_geotop/geotop_zeeland_ellipsoid/tileset.json",
-                "legendDataUrl": "https://virtueel.zeeland.nl/tiles_other/bro_geotop/geotop_zeeland_ellipsoid/legend.json",
-                "defaultProperty": "lithology",
-                "properties": [
-                    {
-                        "name": "lithology",
-                        "label": "Lithoklasse"
-                    },
-                    {
-                        "name": "stratigraphy",
-                        "label": "Stratigrafie"
                     }
                 ]
             }

@@ -3,7 +3,8 @@ import {
 	defined,
 	Event,
 	Ellipsoid,
-	WebMercatorTilingScheme
+	WebMercatorTilingScheme,
+	type ImageryProvider
 } from 'cesium';
 
 import * as tilekiln from "tile-kiln";
@@ -182,4 +183,4 @@ VectorImageryProvider.prototype.pickFeatures = function (x: number, y: number, l
 	return undefined;
 };
 
-export default VectorImageryProvider;
+export default VectorImageryProvider as unknown as new (url: string, options?: object) => ImageryProvider;

@@ -424,7 +424,8 @@
                 reader.readAsText(file);
             } else if (file.name.endsWith(".gpkg")) {
                 initGdalJs({paths}).then(async (Gdal) => {
-                    if (((await Gdal.open(file)).datasets[0].info.layers.length) === 1) {
+                    const info = (await Gdal.open(file)).datasets[0].info as { layers: Array<unknown> };
+                    if (info.layers.length === 1) {
                         try {
                             const result = (await Gdal.open(file)).datasets[0];
                             const options = ['-f', 'GeoJSON', '-t_srs', 'EPSG:4326'];

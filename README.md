@@ -1061,7 +1061,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 |verticalDatum|Vertical reference of the project as `{ "name": string, "offset": number }`. `name` is shown in depth labels (e.g. `-2.5m NAP`), `offset` is the ellipsoidal height in meters of the datum's 0, i.e. the geoid separation of the project area. Its 0 is also the pivot of the subsurface exaggeration, see [Subsurface layers](#subsurface-layers). A missing or invalid field falls back to the default's value, with a console warning when invalid|`{ "name": "NAP", "offset": 44.335 }`|object|
 |heightLabelStyle|Look of the height labels on depth scales and the voxel slice plane, as `{ "backgroundColor": string \| false, "outlineWidth": number }`. `backgroundColor` is a CSS color drawn as a box behind the white text, use `rgba()` or `#rrggbbaa` for transparency, or `false` for no box. `outlineWidth` is the black text outline in pixels. A missing or invalid field falls back to the default's value, with a console warning when invalid|`{ "backgroundColor": "rgba(0, 0, 0, 0.65)", "outlineWidth": 2 }`|object|
 |enableCollisionDetection|Prevent the camera from moving below the terrain/surface. Set to `true` to prevent going subsurface|false|boolean|
-|terrainProviders|Array of terrain providers, first in list is activated by default, leave out URL to create empty provider (see example below)|-|Terrain Provider|
+|terrainProviders|Array of terrain providers `{ title, url, vertexNormals }`, first in list is activated by default, leave out URL to create empty provider (see example below)|-|Terrain Provider|
 
 
 ```json
@@ -1085,7 +1085,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
           {
             "title": "25gn1",
             "url": "https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1_0/collections/digitaalterreinmodel/quantized-mesh",
-            "vertexNormals": true
+            "vertexNormals": false
           },
           {
             "title": "Uit"
@@ -1605,13 +1605,7 @@ Generic tool to inspect statistics per zone (e.g. per postcode area). The user c
 ### Keeping the layer manager light
 
 Because a data layer is only an attribute join, it does not have to be a GeoJSON layer in the viewer's
-`layers`. A configuration that offers the same dataset under a dozen themes should therefore define
-**one** GeoJSON layer as `zoneLayerId` (the geometry the tool paints on) and publish the themes to the
-layer manager as server-rendered `wms` layers with a per-theme `settings.styles`. The tool's
-`settings.layers` entries then carry their own `title`/`groupId` and read their attributes from the zone
-layer's dataset. That keeps a single vector download in the session no matter how many themes are
-offered, instead of one multi-megabyte GeoJSON (and a full copy of its geometry) per theme the user
-switches on. See `static/example.config.json` for a worked example.
+`layers`.
 
 ### Matching differently named source columns
 

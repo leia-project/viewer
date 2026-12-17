@@ -109,7 +109,7 @@ export class MapOptions {
 			this.map.viewer.scene.msaaSamples = v;
 		});
 		this.subscribe<boolean>(this.skyAtmosphere, (v) => {
-			this.map.viewer.scene.skyAtmosphere.show = v;
+			if (this.map.viewer.scene.skyAtmosphere) this.map.viewer.scene.skyAtmosphere.show = v;
 		});
 		this.subscribe<boolean>(this.fog, (v) => {
 			this.map.viewer.scene.fog.enabled = v;
@@ -262,7 +262,7 @@ export class MapOptions {
 	private async switchTerrainProvider(terrainProvider: { title: string, url: string, vertexNormals: boolean }): Promise<void> {
 		if (terrainProvider && terrainProvider.url) {
 			const provider = await Cesium.CesiumTerrainProvider.fromUrl(terrainProvider.url, {
-				requestVertexNormals: true
+				requestVertexNormals: terrainProvider.vertexNormals ?? true
 			});
 			this.map.viewer.terrainProvider = provider;
 		} else {
@@ -275,7 +275,6 @@ export class MapOptions {
 	private switchTileInspector(enable: boolean): void {
 		if (enable) {
 			this.map.viewer.extend(Cesium.viewerCesium3DTilesInspectorMixin);
-			const inspectorViewModel = this.map.viewer.cesium3DTilesInspector.viewModel;
 		} else {
 			if (this.map.viewer.cesium3DTilesInspector) {
 				this.map.viewer.cesium3DTilesInspector.destroy();
