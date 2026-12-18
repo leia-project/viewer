@@ -9,7 +9,7 @@ export function csvToArray(str: string, delimiter: string = ";"): any {
     // Map the rows, split values from each row into an array, use headers.reduce to create an object, object properties derived from headers:values
     const arr = rows.map(function (row) {
         const values = row.split(delimiter);
-        const el = headers.reduce(function (object, header, index) {
+        const el = headers.reduce(function (object: Record<string, string>, header, index) {
             object[header] = values[index];
             return object;
         }, {});

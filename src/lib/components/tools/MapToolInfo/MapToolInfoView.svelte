@@ -3,6 +3,7 @@
 	import { _ } from "svelte-i18n";
 	import { Modal } from "carbon-components-svelte";
 	import { Attribution } from "./attribution";
+	import { sanitizeHtml } from "$lib/app/sanitize";
 
 	export let txtViewerTitle: string | undefined;
 	export let txtViewerDescription: string | undefined;
@@ -49,6 +50,20 @@
 			"Used to load environment variables from the .env file at build time.",
 			"motdotla",
 			"https://github.com/motdotla/dotenv",
+			"BSD-2-Clause"
+		),
+		new Attribution(
+			"OpenLayers",
+			"Used to decode and draw vector tiles (MVT layers).",
+			"OpenLayers Contributors",
+			"https://github.com/openlayers/openlayers",
+			"BSD-2-Clause"
+		),
+		new Attribution(
+			"ol-mapbox-style",
+			"Used to apply Mapbox / MapLibre styles to vector tiles (MVT layers).",
+			"OpenLayers Contributors",
+			"https://github.com/openlayers/ol-mapbox-style",
 			"BSD-2-Clause"
 		),
 		new Attribution(
@@ -143,13 +158,6 @@
 			"ISC"
 		),
 		new Attribution(
-			"tile-kiln",
-			"Used for vector tile generation utilities.",
-			"devTristan",
-			"https://github.com/devTristan/tile-kiln",
-			"MIT"
-		),
-		new Attribution(
 			"gdal3.js",
 			"Used for geopackage data processing.",
 			"bugra9",
@@ -176,6 +184,13 @@
 			"bubkoo",
 			"https://github.com/bubkoo/html-to-image",
 			"MIT"
+		),
+		new Attribution(
+			"DOMPurify",
+			"Used to sanitize HTML from configs and remote data before it is displayed.",
+			"Cure53",
+			"https://github.com/cure53/DOMPurify",
+			"Apache-2.0"
 		)
 	);
 
@@ -213,7 +228,7 @@
 	{#if txtViewerTitle}
 		<div class="viewer-text">
 			<h4>{txtViewerTitle}</h4>
-			<p>{@html txtViewerDescription}</p>
+			<p>{@html sanitizeHtml(txtViewerDescription)}</p>
 		</div>
 	{/if}
 

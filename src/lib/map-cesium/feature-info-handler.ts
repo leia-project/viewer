@@ -5,12 +5,15 @@ import { FeatureInfoRequestOptions } from "$lib/map-core/feature-info/feature-in
 import { FeatureInfoRecord } from "$lib/map-core/feature-info/feature-info-record";
 import { MvtLayer } from "./layers/mvt-layer";
 import { isClickThrough } from "./click-through";
+import { escapeHtml } from "$lib/app/sanitize";
 import { get } from "svelte/store";
 
 
 export class FeatureInfoHandler {
     public readonly selectedProperty: string = "cesium_selected";
     public selected3DTileFeature : Cesium.Cesium3DTileFeature | undefined;
+    /** World position of the last 3D Tiles pick, for tools that anchor to it (e.g. borehole depth scale). */
+    public selectedFeaturePosition : Cesium.Cartesian3 | undefined;
 
     private selected: Cesium.Entity | undefined;
     private scratchColor!: Cesium.MaterialProperty;
@@ -43,6 +46,13 @@ export class FeatureInfoHandler {
             info = this.pick3D(picked);
         }
 
+        if (this.selected3DTileFeature) {
+            const scene = this.map.viewer.scene;
+            this.selectedFeaturePosition = scene.pickPositionSupported
+                ? scene.pickPosition(location)
+                : undefined;
+        }
+
         // Nothing found, request imagery layers
         if (info === undefined && Cesium.defined(this.map.viewer.scene.globe)) {
             info = await this.pickImageryLayers(location);
@@ -64,15 +74,15 @@ export class FeatureInfoHandler {
         return this.map.viewer.scene.drillPick(location, 10).find((hit) => !isClickThrough(hit));
     }
 
-    /* Een MVT-laag tekent zijn markering zelf (als aparte afbeeldingslaag): hier alleen wissen
-       en, na een klik, aanwijzen welk object het werd (zie imageryFeaturesToFeatureInfo). */
+    /* An MVT layer draws its highlight itself (as a separate imagery layer): here it is only
+       cleared and, after a click, told which feature was picked (see imageryFeaturesToFeatureInfo). */
     private clearMvtSelections(): void {
         for (const layer of get(this.map.layers)) {
             if (layer instanceof MvtLayer) layer.clearSelection();
         }
     }
 
-    private highlight3DTileFeature(feature: Cesium.Cesium3DTileFeature): void {   
+    private highlight3DTileFeature(feature: Cesium.Cesium3DTileFeature): void {
         this.selected3DTileFeature = feature;
         this.selected3DTileFeature.setProperty(this.selectedProperty, "true");
         
@@ -82,7 +92,8 @@ export class FeatureInfoHandler {
     private resetSelected3DTileFeature(): void {
         if(this.selected3DTileFeature) {
             this.selected3DTileFeature.setProperty(this.selectedProperty, "false");
-            this.selected3DTileFeature = undefined;            
+            this.selected3DTileFeature = undefined;
+            this.selectedFeaturePosition = undefined;
             this.map.refresh();
         }
     }
@@ -111,6 +122,11 @@ export class FeatureInfoHandler {
         const id = picked.id ?? picked.primitive.id;
         
         if (id instanceof Cesium.Entity) {
+            const layer = get(this.map.layers).find(l =>
+                (l as any).source instanceof Cesium.GeoJsonDataSource && (l as any).source.entities.contains(id)
+            );
+            if (layer?.config.disablePopup) return undefined;
+
             const info = this.cesiumEntityGetFeatureInfo(id);
             if (info) {
                 this.highlightEntity(id);
@@ -176,8 +192,10 @@ export class FeatureInfoHandler {
         if (entity.properties) {
             const props = entity.properties;
             const propNames = props.propertyNames;
+
+            const values = props.getValue(this.map.viewer.clock.currentTime);
             for (let x = 0; x < propNames.length; x++) {
-                records.push(new FeatureInfoRecord(propNames[x], props[propNames[x]]));
+                records.push(new FeatureInfoRecord(propNames[x], values[propNames[x]]));
             }
             return new FeatureInfo(entity.name ?? "", records); // TODO: Figure out if config ID can be retrieved
         } else {
@@ -193,7 +211,7 @@ export class FeatureInfoHandler {
         for (let i = 0; i < length; ++i) {
             const propertyName = propertyNames[i];
             let property = feature.getProperty(propertyName);
-            if (!property) {
+            if (property === undefined || property === null || property === "") {
                 property = "empty";
             }
 
@@ -209,7 +227,7 @@ export class FeatureInfoHandler {
                 records.push(
                     new FeatureInfoRecord(
                         propertyNames[i],
-                        `<a class="link" href="${parts[0]}" target="_blank">${parts[1]}</a>`
+                        `<a class="link" href="${escapeHtml(parts[0])}" target="_blank">${escapeHtml(parts[1] ?? "")}</a>`
                     )
                 );
             } else {
@@ -219,9 +237,7 @@ export class FeatureInfoHandler {
 
         let title = this.getCesium3DTileFeatureName(feature);
 
-        //@ts-ignore
         const configId = feature.tileset.config_id;
-        //@ts-ignore
         const tiltesetTitle = feature.tileset.title;
 
         if (tiltesetTitle) {
@@ -232,7 +248,7 @@ export class FeatureInfoHandler {
             }
         }
 
-        const selectedLayer = this.map.getLayerById(configId);
+        const selectedLayer = configId ? this.map.getLayerById(configId) : undefined;
         if (selectedLayer?.config.disablePopup) return undefined;
 
         return new FeatureInfo(title, records);
@@ -322,6 +338,6 @@ export class FeatureInfoHandler {
 
     private getLayerName(configId: string): string {
         const layer = this.map.getLayerById(configId);
-        return layer.title ?? "";
+        return layer?.title ?? "";
     }
 }

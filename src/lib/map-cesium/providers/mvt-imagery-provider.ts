@@ -2,138 +2,104 @@ import * as Cesium from "cesium";
 import MVT from "ol/format/MVT.js";
 import { toContext } from "ol/render.js";
 import RenderFeature from "ol/render/Feature.js";
+import Style, { type StyleFunction } from "ol/style/Style.js";
 
-import type { StyleFunction } from "ol/style/Style.js";
+/* Vector tiles (MVT) as a Cesium imagery layer. Cesium has no usable MVT support
+   (MVTDataProvider is experimental and does not drape points on the terrain), so the tiles are
+   decoded with OpenLayers, drawn onto a canvas with OpenLayers' render functions, and handed to
+   Cesium as a regular image.
 
-/* Vector tiles (MVT) als Cesium-afbeeldingslaag. Cesium kent geen MVT (MVTDataProvider is
-   experimenteel en tekent geen punten op het terrein), dus de tiles worden hier gedecodeerd
-   en met OpenLayers' tekenfuncties op een canvas gezet, en als gewone afbeelding aan Cesium
-   gegeven. Dat is wat ol-cesium doet (olcs/MVTImageryProvider), maar los van OpenLayers'
-   kaart en van ol-cesium zelf.
+   - An image is fixed once drawn: a different style means a new provider. Providers of the
+     same layer share their decoded tiles (`cache`), so a new provider fetches nothing again.
+   - A service that stops at a certain level is drawn
+     at deeper zooms as well: a deeper tile is drawn from the decoded features of its ancestor
+     at the deepest level, restyled at the resolution of the deeper level (overzoom). This
+     stays sharp, where Cesium stretching the deepest tile would blur it.
+   - Clicking goes through Cesium: it calls `pickFeatures` with the tile under the click, which
+     looks the features up in the decoded geometry. */
 
-   - Tiles van 512 px: de objecten blijven in 256 eenheden getekend (lijndiktes kloppen met
-     een tile van 256 px), maar op een 2x canvas, dus scherper.
-   - Een afbeelding ligt vast als hij getekend is: een andere stijl is een nieuwe provider.
-     Daarom is de stijl een argument, en de gedecodeerde tiles zijn te delen (`featureCache`),
-     zodat een nieuwe provider (andere stijl, markering) niets opnieuw hoeft te downloaden.
-   - Selectie loopt via Cesium zelf: `pickFeatures` wordt aangeroepen met de tile onder de
-     klik, en zoekt de objecten die daar liggen in de gedecodeerde geometrie. */
+const TILE_UNITS = 256; // drawing units per tile, so line widths match a 256 px tile
+const PIXEL_RATIO = 2; // drawn at 512 px, so the tiles stay sharp
+const MVT_EXTENT = 4096; // coordinates in an MVT tile run from 0 to 4096
+const HIT_TOLERANCE = 3; // in drawing units: this close to a line or point counts as a hit
+const CACHE_SIZE = 300; // decoded tiles kept per layer
 
-const TILE_UNITS = 256; // tekeneenheden per tile
-const PIXEL_RATIO = 2; // pixels per eenheid: 512 px per tile
-const TILE_SIZE = TILE_UNITS * PIXEL_RATIO;
-const MVT_EXTENT = 4096; // coördinaten in een MVT-tile lopen van 0 tot 4096
-const HIT_TOLERANCE_PX = 6; // zo dicht bij een lijn of punt telt als erop klikken
-const MAX_LEVEL = 18;
-
-/* Een afgeleide laagnaam, zodat een kolom die "layer" heet niet door de naam van de tile-laag
-   wordt overschreven (zo noemt OpenLayers 'm standaard). */
-const LAYER_PROPERTY = "_layer";
+/* The feature property that holds the name of the tile layer. This is OpenLayers' default, and
+   where a Mapbox style (see mvt-gl-style) looks for it. */
+const LAYER_PROPERTY = "mvt:layer";
 const format = new MVT({ featureClass: RenderFeature, layerName: LAYER_PROPERTY });
 
-/* Wat "hetzelfde object" is bij selecteren: de feature-id die de backend in de tile zet
-   (app_fid), anders de eigenschappen. */
-export function featureKey(feature: { getId(): string | number | undefined; getProperties(): object }): string {
+/* Decoded tiles by "z/x/y". */
+export type TileCache = Map<string, RenderFeature[]>;
+
+/* What counts as "the same feature" for the highlight: its id, otherwise its properties. */
+export function featureKey(feature: {
+	getId(): string | number | undefined;
+	getProperties(): object;
+}): string {
 	const id = feature.getId();
 	return id !== undefined ? String(id) : JSON.stringify(feature.getProperties());
 }
 
-/* Een kleine LRU-cache (de oudste valt eruit), voor de gedecodeerde tiles. */
-export class LruCache<T> {
-	private entries = new Map<string, T>();
-	constructor(private readonly size: number) {}
-
-	get(key: string): T | undefined {
-		const value = this.entries.get(key);
-		if (value !== undefined) {
-			this.entries.delete(key);
-			this.entries.set(key, value);
-		}
-		return value;
-	}
-
-	set(key: string, value: T): void {
-		this.entries.delete(key);
-		this.entries.set(key, value);
-		if (this.entries.size > this.size) this.entries.delete(this.entries.keys().next().value!);
-	}
-
-	delete(key: string): void {
-		this.entries.delete(key);
-	}
-}
-
-export type FeatureCache = LruCache<Promise<RenderFeature[]>>;
-
 export interface MvtImageryProviderOptions {
-	/* URL-sjabloon met {z}, {x} en {y}. */
-	url: string;
-	/* Headers per tile-verzoek (bijv. een sleutel). Een functie, zodat zo'n sleutel niet in de
-	   zichtbare laaginstellingen hoeft te staan. */
-	headers?: () => Record<string, string>;
-	/* Hoe een object getekend wordt; `undefined` = niet tekenen (en dus ook niet selecteerbaar). */
-	style: StyleFunction;
-	/* Gedecodeerde tiles om te delen met andere providers van dezelfde bron. */
-	featureCache?: FeatureCache;
-	/* [west, zuid, oost, noord] in graden: er worden geen tiles buiten gevraagd. */
-	extent?: [number, number, number, number];
-	/* Diepste niveau waarop tiles gevraagd worden; daaronder rekt Cesium het beeld op. */
-	maximumLevel?: number;
-	/* Meldt een tile die niet te laden of te tekenen was; de tile blijft dan leeg. */
-	onError?: (error: Error) => void;
-	/* Kan er geselecteerd worden? Niet voor de markeringslaag: die zit er bovenop. */
-	pickable?: boolean;
-	/* Hoeveel niveaus dieper dan de rest van de globe deze laag tiles kiest (standaard 1).
-	   Cesium kiest het niveau van een afbeeldingslaag bij de terreintile, op basis van de
-	   `tileWidth` die de provider opgeeft; elke stap halveert die opgegeven breedte, dus kiest
-	   Cesium een niveau dieper. Getekend wordt nog steeds 512 px. Het terrein, de andere
-	   afbeeldingslagen en 3D tiles merken er niets van. Elke stap kost zo'n 4x zoveel tiles. */
-	detail?: number;
+	url: string; // URL template with {z}, {x} and {y}
+	headers?: () => Record<string, string>; // for each tile request, e.g. an API key
+	style: StyleFunction; // returns nothing for a feature that should not be drawn
+	cache: TileCache;
+	extent?: [number, number, number, number]; // [west, south, east, north] in degrees
+	maximumLevel?: number; // deepest level offered; deeper levels are drawn from the data level
+	maximumDataLevel?: number; // deepest level the service has tiles for (default: maximumLevel)
+	minimumDataLevel?: number; // shallower than this the service has no data: nothing is requested
+	pickable: boolean; // false for the highlight layer, which sits on top of the layer itself
+	onError: (error: unknown) => void;
 }
 
 export class MvtImageryProvider {
-	/* Wat Cesium van een afbeeldingsprovider verwacht. */
+	/* What Cesium expects from an imagery provider. The canvas is 512 px, but Cesium is told
+	   256: it picks the tile level from this width, so it picks one level finer, which keeps
+	   lines and labels sharp. */
 	readonly tilingScheme = new Cesium.WebMercatorTilingScheme();
 	readonly rectangle: Cesium.Rectangle;
-	/* Wat Cesium denkt dat een tile breed is (zie `detail`); het canvas is altijd TILE_SIZE. */
-	readonly tileWidth: number;
-	readonly tileHeight: number;
+	readonly tileWidth = TILE_UNITS;
+	readonly tileHeight = TILE_UNITS;
 	readonly minimumLevel = 0;
 	readonly maximumLevel: number;
+	readonly maximumDataLevel: number;
 	readonly hasAlphaChannel = true;
 	readonly errorEvent = new Cesium.Event();
-	readonly credit = undefined;
-	readonly proxy = undefined;
-	readonly tileDiscardPolicy = undefined;
 
-	private readonly options: MvtImageryProviderOptions;
-	private readonly featureCache: FeatureCache;
 	private emptyTile: HTMLCanvasElement | undefined;
 
-	constructor(options: MvtImageryProviderOptions) {
-		this.options = options;
-		this.featureCache = options.featureCache ?? new LruCache(300);
-		this.maximumLevel = options.maximumLevel ?? MAX_LEVEL;
-		const detail = Math.max(0, Math.min(3, Math.round(options.detail ?? 0.5)));
-		this.tileWidth = this.tileHeight = TILE_SIZE / 2 ** detail;
-		this.rectangle = options.extent ? Cesium.Rectangle.fromDegrees(...options.extent) : this.tilingScheme.rectangle;
+	constructor(private readonly options: MvtImageryProviderOptions) {
+		this.maximumLevel = options.maximumLevel ?? 18;
+		this.maximumDataLevel = Math.min(options.maximumDataLevel ?? this.maximumLevel, this.maximumLevel);
+		this.rectangle = options.extent
+			? Cesium.Rectangle.fromDegrees(...options.extent)
+			: this.tilingScheme.rectangle;
 	}
 
 	getTileCredits(): Cesium.Credit[] {
 		return [];
 	}
 
-	requestImage(x: number, y: number, level: number): Promise<HTMLCanvasElement> {
-		return this.tileFeatures(level, x, y).then(
-			(features) => this.rasterize(features),
-			(error) => {
-				this.options.onError?.(error instanceof Error ? error : new Error(String(error)));
-				return this.empty();
-			}
+	/* `request` comes from Cesium, which uses it to limit the number of requests per server
+	   (shared with e.g. terrain from the same server) and to cancel requests for tiles that are
+	   no longer needed. Returning undefined means "too many requests, ask again later". */
+	requestImage(
+		x: number,
+		y: number,
+		level: number,
+		request?: Cesium.Request
+	): Promise<HTMLCanvasElement> | undefined {
+		if (level < (this.options.minimumDataLevel ?? 0)) return Promise.resolve(this.empty());
+		if (level > this.maximumDataLevel) return this.overzoomedImage(x, y, level, request);
+		return this.tileFeatures(level, x, y, request)?.then(
+			(features) => this.draw(features, level),
+			(error) => this.failed(request, error)
 		);
 	}
 
-	/* Cesium roept dit aan met de tile (x, y, level) onder de klik en de plek daarin. */
+	/* Cesium calls this on a click, with the tile under it and the position (in radians). */
 	pickFeatures(
 		x: number,
 		y: number,
@@ -141,48 +107,143 @@ export class MvtImageryProvider {
 		longitude: number,
 		latitude: number
 	): Promise<Cesium.ImageryLayerFeatureInfo[]> | undefined {
-		if (this.options.pickable === false) return undefined;
-		return this.tileFeatures(level, x, y).then(
-			(features) => {
-				const [px, py] = this.tileCoordinates(x, y, level, longitude, latitude);
-				return pickAt(features, px, py, HIT_TOLERANCE_PX / PIXEL_RATIO, this.options.style).map(toFeatureInfo);
-			},
+		if (!this.options.pickable || level < (this.options.minimumDataLevel ?? 0)) return undefined;
+		const [px, py] = this.tileCoordinates(x, y, level, longitude, latitude);
+		/* Deeper than the data level, the features come from the tile's ancestor (see
+		   requestImage), in the drawing units of the tile under the click. */
+		const depth = Math.max(0, level - this.maximumDataLevel);
+		const features = depth
+			? this.tileFeatures(level - depth, x >> depth, y >> depth)?.then(
+					(ancestor) => this.overzoomFeatures(ancestor, depth, x, y),
+					() => []
+				)
+			: this.tileFeatures(level, x, y);
+		return features?.then(
+			(features) =>
+				pickAt(features, px, py, (feature) => this.options.style(feature, resolution(level))).map(
+					toFeatureInfo
+				),
 			() => []
 		);
 	}
 
-	/* De gedecodeerde objecten van een tile, uit de cache of van de server. Een mislukte tile
-	   blijft niet in de cache staan: bij een volgende keer wordt hij opnieuw geprobeerd. */
-	private tileFeatures(z: number, x: number, y: number): Promise<RenderFeature[]> {
+	/* The decoded features of a tile, from the cache or the server. */
+	private tileFeatures(
+		z: number,
+		x: number,
+		y: number,
+		request?: Cesium.Request
+	): Promise<RenderFeature[]> | undefined {
 		const key = `${z}/${x}/${y}`;
-		let promise = this.featureCache.get(key);
-		if (!promise) {
-			promise = this.load(z, x, y);
-			this.featureCache.set(key, promise);
-			promise.catch(() => this.featureCache.delete(key));
-		}
-		return promise;
+		const cached = this.options.cache.get(key);
+		if (cached) return Promise.resolve(cached);
+
+		const url = this.options.url
+			.replace("{z}", String(z))
+			.replace("{x}", String(x))
+			.replace("{y}", String(y));
+		const response = new Cesium.Resource({
+			url,
+			headers: this.options.headers?.(),
+			request
+		}).fetchArrayBuffer();
+		if (!response) return undefined;
+
+		return response
+			.then(
+				/* An empty tile may come back as 204 (no buffer) or 404. */
+				(buffer) => (buffer ? decode(buffer) : []),
+				(error) => {
+					if (error?.statusCode === 404) return [];
+					throw error;
+				}
+			)
+			.then((features) => {
+				const cache = this.options.cache;
+				cache.set(key, features);
+				if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
+				return features;
+			});
 	}
 
-	private async load(z: number, x: number, y: number): Promise<RenderFeature[]> {
-		const url = this.options.url.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
-		const response = await fetch(url, { headers: this.options.headers?.() });
-		/* Een tile zonder objecten is geen fout: 204, of 404 bij sommige services. */
-		if (response.status === 204 || response.status === 404) return [];
-		if (!response.ok) throw new Error(`Tile ${z}/${x}/${y} ophalen mislukt: ${response.status}`);
-		return decode(await response.arrayBuffer());
+	/* A tile deeper than the data level, drawn from its ancestor at the data level: the
+	   ancestor's features are rescaled into the drawing units of the requested tile and styled
+	   at the resolution of the requested level, so the drawing stays sharp (overzoom). */
+	private overzoomedImage(
+		x: number,
+		y: number,
+		level: number,
+		request?: Cesium.Request
+	): Promise<HTMLCanvasElement> | undefined {
+		const depth = level - this.maximumDataLevel;
+		return this.tileFeatures(this.maximumDataLevel, x >> depth, y >> depth, request)?.then(
+			(ancestor) => this.draw(this.overzoomFeatures(ancestor, depth, x, y), level),
+			(error) => this.failed(request, error)
+		);
 	}
 
-	private rasterize(features: RenderFeature[]): HTMLCanvasElement {
-		const canvas = document.createElement("canvas");
-		const context = toContext(canvas.getContext("2d")!, { size: [TILE_UNITS, TILE_UNITS], pixelRatio: PIXEL_RATIO });
+	/* The features of an ancestor tile in the drawing units of one of its deeper tiles: the tile
+	   covers 1 / 2^depth of the ancestor, drawn 2^depth times as large. Features outside the
+	   tile are left out. The ancestor's features are shared (the cache), so they are copied. */
+	private overzoomFeatures(
+		features: RenderFeature[],
+		depth: number,
+		x: number,
+		y: number
+	): RenderFeature[] {
+		const scale = 2 ** depth;
+		const size = TILE_UNITS / scale; // the requested tile in the units of its ancestor
+		const left = (x & (scale - 1)) * size;
+		const top = (y & (scale - 1)) * size;
+		const result: RenderFeature[] = [];
 		for (const feature of features) {
-			const styles = this.options.style(feature, 1);
+			const [minX, minY, maxX, maxY] = feature.getExtent();
+			if (maxX <= left || minX >= left + size || maxY <= top || minY >= top + size) continue;
+			const source = feature.getFlatCoordinates();
+			const stride = feature.getStride();
+			const coordinates = new Array<number>(source.length);
+			for (let i = 0; i < source.length; i += stride) {
+				coordinates[i] = (source[i] - left) * scale;
+				coordinates[i + 1] = (source[i + 1] - top) * scale;
+			}
+			result.push(
+				new RenderFeature(
+					feature.getType(),
+					coordinates,
+					feature.getEnds() ?? [],
+					stride,
+					feature.getProperties(),
+					feature.getId()
+				)
+			);
+		}
+		return result;
+	}
+
+	private draw(features: RenderFeature[], level: number): HTMLCanvasElement {
+		const canvas = document.createElement("canvas");
+		const context = toContext(canvas.getContext("2d")!, {
+			size: [TILE_UNITS, TILE_UNITS],
+			pixelRatio: PIXEL_RATIO
+		});
+
+		/* First style all features, then draw in zIndex order: a Mapbox style uses it for its
+		   layer order (all fills, then all outlines, then labels). */
+		const draws: { style: Style; geometry: RenderFeature }[] = [];
+		for (const feature of features) {
+			const styles = this.options.style(feature, resolution(level));
 			if (!styles) continue;
 			for (const style of Array.isArray(styles) ? styles : [styles]) {
-				context.setStyle(style);
-				context.drawGeometry(feature);
+				/* A style may draw at a geometry of its own, e.g. a label at a point of a polygon. */
+				const geometry = style.getGeometryFunction()(feature) as RenderFeature | undefined;
+				if (geometry) draws.push({ style: copy(style), geometry });
 			}
+		}
+		draws.sort((a, b) => (a.style.getZIndex() ?? 0) - (b.style.getZIndex() ?? 0));
+
+		for (const { style, geometry } of draws) {
+			context.setStyle(style);
+			context.drawGeometry(geometry);
 		}
 		return canvas;
 	}
@@ -190,16 +251,31 @@ export class MvtImageryProvider {
 	private empty(): HTMLCanvasElement {
 		if (!this.emptyTile) {
 			this.emptyTile = document.createElement("canvas");
-			this.emptyTile.width = TILE_SIZE;
-			this.emptyTile.height = TILE_SIZE;
+			this.emptyTile.width = this.emptyTile.height = TILE_UNITS * PIXEL_RATIO;
 		}
 		return this.emptyTile;
 	}
 
-	/* De plek (lengte- en breedtegraad, in radialen) als tekeneenheden binnen de tile. */
-	private tileCoordinates(x: number, y: number, level: number, longitude: number, latitude: number): [number, number] {
+	/* What a failed tile request becomes: an empty tile, and the error reported. */
+	private failed(request: Cesium.Request | undefined, error: unknown): HTMLCanvasElement {
+		/* Rejecting a cancelled request makes Cesium ask again when it needs the tile. */
+		if (request?.state === Cesium.RequestState.CANCELLED) throw error;
+		this.options.onError(error);
+		return this.empty();
+	}
+
+	/* A position (in radians) as drawing units within a tile. */
+	private tileCoordinates(
+		x: number,
+		y: number,
+		level: number,
+		longitude: number,
+		latitude: number
+	): [number, number] {
 		const tile = this.tilingScheme.tileXYToNativeRectangle(x, y, level);
-		const point = this.tilingScheme.projection.project(new Cesium.Cartographic(longitude, latitude));
+		const point = this.tilingScheme.projection.project(
+			new Cesium.Cartographic(longitude, latitude)
+		);
 		return [
 			((point.x - tile.west) / (tile.east - tile.west)) * TILE_UNITS,
 			((tile.north - point.y) / (tile.north - tile.south)) * TILE_UNITS
@@ -207,108 +283,131 @@ export class MvtImageryProvider {
 	}
 }
 
+/* The map resolution of a tile level, as style functions expect it. That of a 512 px tile, so
+   the zoom a Mapbox style derives from it equals the tile level. */
+function resolution(level: number): number {
+	return 78271.51696402048 / 2 ** level;
+}
+
+/* A copy of a style. Style functions may reuse their Style objects for the next feature
+   (ol-mapbox-style does: it sets new colours on the same Fill and Stroke), while the drawing
+   only starts after all features have been styled. The image (icon, circle) is not copied:
+   those are not changed afterwards. */
+function copy(style: Style): Style {
+	return new Style({
+		fill: style.getFill()?.clone(),
+		stroke: style.getStroke()?.clone(),
+		text: style.getText()?.clone(),
+		image: style.getImage() ?? undefined,
+		zIndex: style.getZIndex()
+	});
+}
+
 function decode(buffer: ArrayBuffer): RenderFeature[] {
 	if (buffer.byteLength === 0) return [];
 	const features = format.readFeatures(buffer) as RenderFeature[];
-	/* De coördinaten komen binnen in tile-eenheden (0..4096); getekend wordt in 256. */
-	const scale = TILE_UNITS / MVT_EXTENT;
+	/* From tile coordinates (0-4096) to drawing units (0-256). */
 	for (const feature of features) {
 		const coordinates = feature.getFlatCoordinates();
-		for (let i = 0; i < coordinates.length; i++) coordinates[i] *= scale;
+		for (let i = 0; i < coordinates.length; i++) coordinates[i] *= TILE_UNITS / MVT_EXTENT;
 	}
 	return features;
 }
 
-/* --- Welke objecten liggen op een plek? ------------------------------------------------
-   Een tile is alleen een afbeelding voor Cesium, dus de objecten onder de muis moeten uit de
-   gedecodeerde geometrie komen. Punten en lijnen gaan voor vlakken, anders wint het vlak
-   onder een weg altijd en zijn dunne lijnen niet te selecteren. */
+/* --- Which features are at a position? ---------------------------------------------------- */
 
-const RANK = { point: 0, line: 1, polygon: 2 } as const;
-
-function rankOf(type: string): number {
-	return type.endsWith("Point") ? RANK.point : type.endsWith("LineString") ? RANK.line : RANK.polygon;
+/* The drawn features (`isDrawn`) near a position, best match first: points, then lines (the
+   nearest first), then polygons (the topmost first). Otherwise the polygon under a road would
+   always win, and thin lines could not be clicked at all. */
+function pickAt(
+	features: RenderFeature[],
+	px: number,
+	py: number,
+	isDrawn: (feature: RenderFeature) => unknown
+): RenderFeature[] {
+	const rank = (feature: RenderFeature) => {
+		const type = feature.getType();
+		return type.endsWith("Point") ? 0 : type.endsWith("LineString") ? 1 : 2;
+	};
+	return features
+		.map((feature, order) => ({
+			feature,
+			order,
+			rank: rank(feature),
+			distance: distanceTo(feature, px, py)
+		}))
+		.filter((hit) => hit.distance <= HIT_TOLERANCE && isDrawn(hit.feature))
+		.sort((a, b) => a.rank - b.rank || (a.rank === 2 ? b.order - a.order : a.distance - b.distance))
+		.map((hit) => hit.feature);
 }
 
-/* De delen (lijnen, ringen) van een geometrie als [begin, eind) in de platte coördinatenlijst. */
-function parts(coordinates: ArrayLike<number>, ends: number[] | null): [number, number][] {
-	const result: [number, number][] = [];
-	let start = 0;
-	for (const end of ends?.length ? ends : [coordinates.length]) {
-		result.push([start, end]);
-		start = end;
-	}
-	return result;
-}
-
-function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-	const dx = bx - ax;
-	const dy = by - ay;
-	const lengthSquared = dx * dx + dy * dy;
-	const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
-	return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
-/* Hoe ver een punt van een object ligt: 0 in een vlak, anders de afstand tot het dichtstbijzijnde
-   punt, lijnstuk of vlakrand. */
-export function distanceTo(feature: RenderFeature, px: number, py: number): number {
-	const type = feature.getType();
+/* The distance from a position to a feature: 0 inside a polygon, otherwise the distance to the
+   nearest point, line segment or polygon edge. */
+function distanceTo(feature: RenderFeature, px: number, py: number): number {
 	const c = feature.getFlatCoordinates();
-
-	if (type.endsWith("Point")) {
+	if (feature.getType().endsWith("Point")) {
 		let min = Infinity;
-		for (let i = 0; i + 1 < c.length; i += 2) min = Math.min(min, Math.hypot(px - c[i], py - c[i + 1]));
+		for (let i = 0; i < c.length; i += 2) min = Math.min(min, Math.hypot(px - c[i], py - c[i + 1]));
 		return min;
 	}
 
 	let min = Infinity;
 	let inside = false;
-	for (const [start, end] of parts(c, feature.getEnds() as number[] | null)) {
+	let start = 0;
+	/* `ends`: where each line or ring ends in the flat coordinate list. */
+	const ends = feature.getEnds() as number[] | null;
+	for (const end of ends?.length ? ends : [c.length]) {
 		for (let i = start; i + 3 < end; i += 2) {
 			min = Math.min(min, distanceToSegment(px, py, c[i], c[i + 1], c[i + 2], c[i + 3]));
 		}
-		if (type === "Polygon") {
-			/* Even-odd over alle ringen: gaten en losse delen van een multipolygoon kloppen zo vanzelf. */
+		if (feature.getType() === "Polygon") {
+			/* Even-odd rule over all rings, which takes care of holes. */
 			for (let i = start, j = end - 2; i < end; j = i, i += 2) {
-				if (c[i + 1] > py !== c[j + 1] > py && px < ((c[j] - c[i]) * (py - c[i + 1])) / (c[j + 1] - c[i + 1]) + c[i]) {
+				const crosses = c[i + 1] > py !== c[j + 1] > py;
+				if (crosses && px < ((c[j] - c[i]) * (py - c[i + 1])) / (c[j + 1] - c[i + 1]) + c[i]) {
 					inside = !inside;
 				}
 			}
 		}
+		start = end;
 	}
 	return inside ? 0 : min;
 }
 
-/* De objecten binnen `tolerance` eenheden van een plek die ook getekend worden (`style` geeft iets
-   terug), de beste eerst: punten, dan lijnen (dichtstbij eerst), dan vlakken (bovenste eerst). */
-export function pickAt(
-	features: RenderFeature[],
+function distanceToSegment(
 	px: number,
 	py: number,
-	tolerance: number,
-	style: StyleFunction
-): RenderFeature[] {
-	const hits: { feature: RenderFeature; rank: number; distance: number; order: number }[] = [];
-	features.forEach((feature, order) => {
-		const distance = distanceTo(feature, px, py);
-		if (distance <= tolerance && style(feature, 1)) {
-			hits.push({ feature, rank: rankOf(feature.getType()), distance, order });
-		}
-	});
-	/* Bij vlakken wint wat het laatst getekend is, want dat ligt bovenop. */
-	hits.sort((a, b) => a.rank - b.rank || (a.rank === RANK.polygon ? b.order - a.order : a.distance - b.distance));
-	return hits.map((hit) => hit.feature);
+	ax: number,
+	ay: number,
+	bx: number,
+	by: number
+): number {
+	const dx = bx - ax;
+	const dy = by - ay;
+	const lengthSquared = dx * dx + dy * dy;
+	const t =
+		lengthSquared === 0
+			? 0
+			: Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+	return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
-/* Een gevonden object als wat Cesium en de feature-info van de viewer verwachten. `data.key`
-   is wat MvtLayer.select nodig heeft voor de markering. */
+/* A feature as Cesium and the viewer's feature info expect it. `data.key` is what
+   MvtLayer.select needs for the highlight. */
 function toFeatureInfo(feature: RenderFeature): Cesium.ImageryLayerFeatureInfo {
-	const { [LAYER_PROPERTY]: _tileLayer, ...properties } = feature.getProperties();
+	/* Leave out what OpenLayers and ol-mapbox-style add to the properties. */
+	const {
+		[LAYER_PROPERTY]: _layer,
+		"mapbox-layer": _styleLayer,
+		...properties
+	} = feature.getProperties();
 	const id = feature.getId();
 	const info = new Cesium.ImageryLayerFeatureInfo();
-	/* Zoals in de frontend: het id van het object in de tile is app_fid, geen eigenschap. */
-	/* `properties` ontbreekt in Cesium's typings, maar de feature-info van de viewer leest het. */
-	(info as unknown as { properties: object }).properties = { ...(id !== undefined ? { app_fid: id } : {}), ...properties };
+	/* `properties` is missing from Cesium's typings, but the viewer's feature info reads it. */
+	(info as unknown as { properties: object }).properties = {
+		...(id !== undefined && { id }),
+		...properties
+	};
 	info.name = String(properties["name"] ?? id ?? "");
 	info.data = { key: featureKey(feature) };
 	return info;

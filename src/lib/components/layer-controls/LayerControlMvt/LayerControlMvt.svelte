@@ -5,12 +5,12 @@
 	import type { MvtLayer } from "$lib/map-cesium/layers/mvt-layer";
 	import type { DataDrivenStyle } from "$lib/map-cesium/providers/mvt-style";
 
-	/* De puntgrootte stopt bij 15: een tile reikt maar zo ver buiten zijn rand (TILE_BUFFER in
-	   backend/app/src/services/tiles.py), en een groter punt zou aan de tilerand worden afgekapt.
+	/* Style of an MVT layer: colours, line width, point size, and colouring by property. Every
+	   change rebuilds the imagery layer (tiles are fixed once drawn); MvtLayer waits until the
+	   changes settle before doing so.
 
-	   Stijl van een MVT-laag, zoals in de frontend: kleuren, lijndikte, puntgrootte, en kleuren
-	   op eigenschap. Elke wijziging bouwt de afbeeldingslaag opnieuw op (de tiles liggen vast
-	   als ze getekend zijn); MvtLayer wacht daarmee tot de wijzigingen even stilvallen. */
+	   The point size stops at 15: a tile only carries a small buffer beyond its edge, and a
+	   larger point would be clipped at the tile border. */
 	export let layer: MvtLayer;
 
 	const { style, dataDriven } = layer;
@@ -32,8 +32,8 @@
 		}
 	}
 
-	/* De puntgrootte alleen bij lagen met punten. Bij een laag met alleen punten horen omlijning en
-	   lijndikte bij de punt (pointStroke*); anders bij lijnen en vlakken (stroke*). */
+	/* Point size only for layers with points. For a points-only layer the outline colour and
+	   width belong to the point (pointStroke*); otherwise to lines and polygons (stroke*). */
 	const showPointSize = layer.drawsPoints;
 	const pointOutline = layer.onlyPoints;
 	$: outlineColor = pointOutline ? $style.pointStrokeColor : $style.strokeColor;
@@ -45,7 +45,7 @@
 
 	const round = (n: number) => Number(n.toPrecision(4));
 
-	/* De klassen en hun kleuren, voor de legenda. */
+	/* The classes and their colours, for the legend. */
 	function legend(style: DataDrivenStyle | undefined): { label: string; color: string }[] {
 		if (!style) return [];
 		if (style.kind === "categorical") {

@@ -1,9 +1,10 @@
 import { get, writable, type Writable } from "svelte/store";
 import * as Cesium from "cesium";
+import type { StyleFunction } from "ol/style/Style.js";
 
 import { CesiumImageryLayer } from "./imagery-layer";
 import { getCameraPositionFromBoundingSphere } from "../utils/layer-utils";
-import { LruCache, MvtImageryProvider, featureKey, type FeatureCache } from "../providers/mvt-imagery-provider";
+import { MvtImageryProvider, featureKey, type TileCache } from "../providers/mvt-imagery-provider";
 import {
 	createHighlightStyleFunction,
 	createStyleFunction,
@@ -11,153 +12,180 @@ import {
 	type DataDrivenStyle,
 	type LayerStyle
 } from "../providers/mvt-style";
+import { loadGlStyle, type GlStyle } from "../providers/mvt-gl-style";
 import { CustomLayerControl } from "$lib/map-core/custom-layer-control";
 import LayerControlMvt from "$lib/components/layer-controls/LayerControlMvt/LayerControlMvt.svelte";
 
 import type { LayerConfig } from "$lib/map-core/layer-config";
 import type { Map } from "../map";
 
+/* [west, south, east, north] if the value is a valid extent in degrees. An extent in another CRS
+   (e.g. RD in metres) would make Cesium fail. */
+function degreesExtent(value: unknown): [number, number, number, number] | undefined {
+	const [west, south, east, north] = Array.isArray(value) ? value : [];
+	const valid =
+		-180 <= west && west < east && east <= 180 && -90 <= south && south < north && north <= 90;
+	return valid ? [west, south, east, north] : undefined;
+}
+
 export interface MvtProperty {
 	name: string;
 	kind: "number" | "text";
 }
 
-/* [west, zuid, oost, noord] als het een geldige extent in graden is, anders undefined. Een
-   extent in een ander stelsel (bijv. RD in meters) laat Cesium vastlopen bij het berekenen van
-   de camerapositie, en dan kan de laag niet eens worden toegevoegd. */
-function degreesExtent(value: unknown): [number, number, number, number] | undefined {
-	if (!Array.isArray(value) || value.length !== 4 || !value.every(Number.isFinite)) return undefined;
-	const [west, south, east, north] = value as number[];
-	const valid = -180 <= west && west <= east && east <= 180 && -90 <= south && south <= north && north <= 90;
-	return valid ? [west, south, east, north] : undefined;
-}
+/* A layer of Mapbox Vector Tiles (MVT) from an XYZ tile service, drawn as an imagery layer (see
+   MvtImageryProvider).
 
-/* Een laag met vector tiles (MVT) van een XYZ-tileservice, getekend als afbeeldingslaag
-   (MvtImageryProvider). Stijl en selectie werken zoals in de frontend met MapLibre:
+   It is drawn either with a Mapbox / MapLibre style (`styleUrl`), or with the built-in style,
+   which the layer manager can change (LayerControlMvt). A drawn tile cannot be restyled, so a
+   new style replaces the Cesium imagery layer with a new one at the same position.
 
-   - stijl: `setStyle` (kleuren, lijndikte, puntgrootte) en `colorBy` / `setDataDrivenStyle`
-     (kleuren op eigenschap). Een tile ligt vast als hij getekend is, dus een andere stijl
-     betekent een nieuwe afbeeldingslaag op dezelfde plek in de stapel.
-   - selectie: een klik loopt via de feature-info van de viewer (Cesium roept de provider aan),
-     die `select` aanroept; `selected` is de sleutel van het geselecteerde object.
+   A click goes through the viewer's feature info: Cesium calls the provider's `pickFeatures`,
+   after which FeatureInfoHandler calls `select` to highlight the feature.
 
    settings:
-     url          URL-sjabloon met {z}, {x} en {y}
-     headers      () => headers per tile-verzoek (bijv. de sleutel van de gebruiker); een functie,
-                  zodat die niet in de zichtbare instellingen staat
-     extent       [west, zuid, oost, noord] in graden
-     maxZoom      diepste niveau waarop tiles gevraagd worden (standaard 18)
-     detail       hoeveel niveaus fijner dan de globe (0-3, standaard 1); alleen deze laag,
-                  niet het terrein of 3D tiles (zie MvtImageryProvider)
-     geometryType type van de objecten (bijv. "MultiPolygon"), alleen ter informatie
-     properties   [{ name, kind }] - eigenschappen waarop gekleurd kan worden
-     classes      (property, kind) => Promise<DataDrivenStyle>: de kleurklassen over de héle
-                  dataset (een tile bevat alleen wat in beeld is); nodig voor `colorBy`
-     style        deel van een LayerStyle om de standaardstijl te overschrijven
-     Andere sleutels laat de laag ongemoeid: ze zijn voor wie de laag heeft aangemaakt. */
+     url          URL template with {z}, {x} and {y}
+     extent       [west, south, east, north] in degrees
+     minZoom      shallowest level at which the service has tiles (default: from the style's
+                  source, otherwise 0); zoomed out further, nothing is requested
+     maxZoom      deepest level at which the service has tiles (default: from the style's
+                  source, otherwise 18); deeper levels are drawn from these (overzoom)
+     overzoom     how many levels deeper than maxZoom the tiles of maxZoom are still drawn
+                  (default: 4)
+     styleUrl     Mapbox / MapLibre style (style.json); replaces the built-in style
+     style        overrides of the built-in style (LayerStyle)
+     geometryType geometry type of the features, e.g. "MultiPolygon"; decides which style
+                  controls are shown
+     properties   [{ name, kind }]: properties that can be used to colour the features
+     classes      (property, kind) => Promise<DataDrivenStyle>: the colour classes of a property
+                  over the whole dataset (a tile only holds what is in view); programmatic only
+     headers      () => headers for each tile request, e.g. an API key; programmatic only */
 export class MvtLayer extends CesiumImageryLayer {
 	public style: Writable<LayerStyle>;
 	public dataDriven: Writable<DataDrivenStyle | undefined>;
-	/* De sleutel van het geselecteerde object, of undefined. */
-	public selected: Writable<string | undefined>;
 
-	private featureCache: FeatureCache;
+	private cache: TileCache = new globalThis.Map();
+	private extent: [number, number, number, number] | undefined;
+	private glStyle: GlStyle | undefined;
 	private highlight: Cesium.ImageryLayer | undefined;
-	/* Waar de nieuwe afbeeldingslaag in de stapel komt als de oude is vervangen. */
+	/* Where a new imagery layer goes in the stack when it replaces the old one. */
 	private insertAt: number | undefined;
-	private reportedError = false;
-	/* Een stijlwijziging bouwt de laag opnieuw op; wijzigingen kort na elkaar (slepen aan een
-	   schuif, de assistent die twee dingen zet) worden samen één keer doorgevoerd. De stores
-	   (`style`, `dataDriven`) lopen direct mee, alleen het opnieuw tekenen wacht. */
+	/* Style changes in quick succession (e.g. dragging a slider) are drawn in one go. */
 	private rebuildTimer: ReturnType<typeof setTimeout> | undefined;
-	private static readonly REBUILD_DELAY_MS = 250;
+	private reportedError = false;
 
 	constructor(map: Map, config: LayerConfig) {
 		super(map, config);
 		this.style = writable({ ...nextLayerStyle(), ...config.settings["style"] });
 		this.dataDriven = writable(undefined);
-		this.selected = writable(undefined);
-		this.featureCache = new LruCache(300);
 
-		const extent = degreesExtent(config.settings["extent"]);
+		const extent = (this.extent = degreesExtent(config.settings["extent"]));
 		if (config.settings["extent"] && !extent) {
-			console.warn(`Laag "${config.title}": extent ${JSON.stringify(config.settings["extent"])} is niet in graden; genegeerd.`);
+			console.warn(
+				`MVT layer "${this.title}": extent ${JSON.stringify(config.settings["extent"])} is not in degrees; ignored.`
+			);
 		}
 		if (extent) {
-			/* Zodat "vlieg naar" werkt, net als bij de laagbeheerder. */
+			/* For "zoom to layer" in the layer manager. */
 			const sphere = Cesium.BoundingSphere.fromRectangle3D(Cesium.Rectangle.fromDegrees(...extent));
 			this.map.options.use3DMode.subscribe((use3D) => {
 				this.config.cameraPosition = getCameraPositionFromBoundingSphere(sphere, use3D);
 			});
 		}
 
-		const control = new CustomLayerControl();
-		control.component = LayerControlMvt;
-		control.props = { layer: this };
-		this.addCustomControl(control);
+		if (config.settings["styleUrl"]) {
+			void this.loadStyle(config.settings["styleUrl"]);
+		} else {
+			const control = new CustomLayerControl();
+			control.component = LayerControlMvt;
+			control.props = { layer: this };
+			this.addCustomControl(control);
+			/* Here and not in `startLoading`: the base class calls that before the fields above
+			   exist. Nothing is requested while the layer is hidden anyway. */
+			this.createLayer();
+		}
+	}
 
-		/* Niet pas bij `startLoading`: dat wordt al in de constructor van de basisklasse
-		   aangeroepen, voordat de velden hierboven bestaan. Een afbeeldingslaag vraagt toch
-		   niets op zolang hij verborgen is. */
+	/* The imagery layer is only created once the style has loaded: until then it is not known
+	   which zoom levels have data, and nothing could be drawn anyway. */
+	private async loadStyle(url: string): Promise<void> {
+		try {
+			/* The sprite image (the icons) arrives after the style: then draw again. */
+			this.glStyle = await loadGlStyle(url, () => this.rebuild());
+		} catch (error) {
+			console.error(
+				`MVT layer "${this.title}": style could not be loaded; default style used.`,
+				error
+			);
+		}
 		this.createLayer();
 	}
 
 	public createLayer(): void {
-		this.source = this.buildLayer();
+		this.source = this.buildLayer(this.currentStyle(), true);
 	}
 
-	/* Zie createLayer: dat gebeurt al in de constructor. */
+	/* See the constructor. */
 	protected startLoading(): void {}
 
 	public get properties(): MvtProperty[] {
 		return this.config.settings["properties"] ?? [];
 	}
 
-	/* --- Stijl ------------------------------------------------------------------------ */
+	/** Whether the layer may draw points: when it has them, or its geometry type is unknown. */
+	public get drawsPoints(): boolean {
+		const type = String(this.config.settings["geometryType"] ?? "");
+		return type === "" || /point|^geometry/i.test(type);
+	}
+
+	/** Whether the layer has only points: then the outline settings are those of the points. */
+	public get onlyPoints(): boolean {
+		return /point/i.test(String(this.config.settings["geometryType"] ?? ""));
+	}
+
+	/* --- Style ---------------------------------------------------------------------------- */
 
 	public setStyle(patch: Partial<LayerStyle>): void {
 		this.style.update((style) => ({ ...style, ...patch }));
 		this.rebuild();
 	}
 
-	/* Kleur de objecten op een eigenschap; `undefined` zet de basiskleur terug. */
+	/* Colour the features by a property; `undefined` restores the base colour. */
 	public setDataDrivenStyle(style: DataDrivenStyle | undefined): void {
 		this.dataDriven.set(style);
 		this.rebuild();
 	}
 
-	/* Kleur op een eigenschap, met klassen over de héle dataset (`settings.classes`). */
+	/* Colour by a property, with the classes from `settings.classes`. */
 	public async colorBy(property: string | undefined): Promise<DataDrivenStyle | undefined> {
 		if (!property) {
 			this.setDataDrivenStyle(undefined);
 			return undefined;
 		}
 		const kind = this.properties.find((candidate) => candidate.name === property)?.kind;
-		if (!kind) throw new Error(`"${this.title}" heeft geen eigenschap "${property}".`);
-		const classes = this.config.settings["classes"] as ((property: string, kind: string) => Promise<DataDrivenStyle>) | undefined;
-		if (!classes) throw new Error(`"${this.title}" kan niet op eigenschap gekleurd worden: er is geen klassenindeling.`);
-		const style = await classes(property, kind);
+		if (!kind) throw new Error(`"${this.title}" has no property "${property}".`);
+		const classes = this.config.settings["classes"];
+		if (!classes)
+			throw new Error(`"${this.title}" cannot be coloured by property: no classes are available.`);
+		const style: DataDrivenStyle = await classes(property, kind);
 		this.setDataDrivenStyle(style);
 		return style;
 	}
 
-	/* --- Selectie --------------------------------------------------------------------- */
+	private currentStyle(): StyleFunction {
+		return this.glStyle?.style ?? createStyleFunction(get(this.style), get(this.dataDriven));
+	}
 
-	/* Markeer het object dat Cesium bij een klik vond (zie MvtImageryProvider.pickFeatures). */
+	/* --- Highlight ------------------------------------------------------------------------ */
+
+	/* Highlight a feature found by a click, with an imagery layer of its own on top. */
 	public select(feature: Cesium.ImageryLayerFeatureInfo): void {
 		const key = feature.data?.key;
 		if (key === undefined) return;
 		this.clearSelection();
-
 		const color = get(this.map.featureInfo.selectedFeatureColor);
-		const layers = this.map.viewer.imageryLayers;
-		/* Een eigen provider, want de stijl ligt vast in wat hij tekent; de gedecodeerde tiles
-		   zijn gedeeld, dus dit haalt niets opnieuw op. Geen config_id: dit is niet de laag zelf. */
-		const provider = this.createProvider(createHighlightStyleFunction(featureKey, key, color), false);
-		this.highlight = new Cesium.ImageryLayer(provider as unknown as Cesium.ImageryProvider);
-		layers.add(this.highlight);
-		layers.raiseToTop(this.highlight);
-		this.selected.set(key);
+		this.highlight = this.buildLayer(createHighlightStyleFunction(featureKey, key, color), false);
+		this.map.viewer.imageryLayers.add(this.highlight);
 		this.map.refresh();
 	}
 
@@ -165,92 +193,68 @@ export class MvtLayer extends CesiumImageryLayer {
 		if (!this.highlight) return;
 		this.map.viewer.imageryLayers.remove(this.highlight, true);
 		this.highlight = undefined;
-		this.selected.set(undefined);
 		this.map.refresh();
 	}
 
-	/* --- Laag in de kaart ------------------------------------------------------------- */
+	/* --- Imagery layer -------------------------------------------------------------------- */
 
-	private createProvider(style: ReturnType<typeof createStyleFunction>, pickable: boolean): MvtImageryProvider {
+	private buildLayer(style: StyleFunction, pickable: boolean): Cesium.ImageryLayer {
 		const settings = this.config.settings;
-		return new MvtImageryProvider({
+		/* The deepest level the service has tiles for, and how much deeper its tiles may still
+		   be drawn from (overzoom): Cesium is offered tiles down to maxZoom + overzoom. */
+		const maxZoom = settings["maxZoom"] ?? this.glStyle?.maxZoom ?? 18;
+		const overzoom = settings["overzoom"] ?? 4;
+		const provider = new MvtImageryProvider({
 			url: settings["url"],
 			headers: settings["headers"],
 			style,
-			featureCache: this.featureCache,
-			extent: degreesExtent(settings["extent"]),
-			maximumLevel: settings["maxZoom"],
-			detail: settings["detail"],
+			cache: this.cache,
+			extent: this.extent,
+			minimumDataLevel: settings["minZoom"] ?? this.glStyle?.minZoom,
+			maximumLevel: maxZoom + overzoom,
+			maximumDataLevel: maxZoom,
 			pickable,
 			onError: (error) => {
-				/* Eén melding per laag: bij een kapotte server faalt anders elke tile. */
-				if (this.reportedError) return;
+				/* Once per layer: when the server is down, every tile fails. */
+				if (!this.reportedError) console.error(`MVT layer "${this.title}":`, error);
 				this.reportedError = true;
-				console.error(`MVT-laag "${this.title}":`, error);
 			}
 		});
-	}
-
-	private buildLayer(): Cesium.ImageryLayer {
-		const provider = this.createProvider(createStyleFunction(get(this.style), get(this.dataDriven)), true);
 		return new Cesium.ImageryLayer(provider as unknown as Cesium.ImageryProvider, {
 			alpha: this.getOpacity(get(this.opacity)),
 			show: get(this.visible)
 		});
 	}
 
-	/* Een andere stijl: een nieuwe afbeeldingslaag op de plek van de oude. */
-	/** Of de laag punten tekent (of dat onbekend is, bij gemengde geometrie). */
-	public get drawsPoints(): boolean {
-		const type = String(this.config.settings["geometryType"] ?? "");
-		return type === "" || /point/i.test(type) || /^geometry/i.test(type);
-	}
-
-	/** Alleen punten (geen lijnen of vlakken erbij): hun omlijning is pointStroke*. */
-	public get onlyPoints(): boolean {
-		return /point/i.test(String(this.config.settings["geometryType"] ?? ""));
-	}
-
+	/* Replace the imagery layer with one in the current style, at the same position. */
 	private rebuild(): void {
 		clearTimeout(this.rebuildTimer);
 		this.rebuildTimer = setTimeout(() => {
-			this.rebuildTimer = undefined;
-			this.rebuildNow();
-		}, MvtLayer.REBUILD_DELAY_MS);
-	}
-
-	private rebuildNow(): void {
-		const layers = this.map.viewer.imageryLayers;
-		const index = layers.indexOf(this.source);
-		if (index >= 0) {
+			const layers = this.map.viewer.imageryLayers;
+			const index = layers.indexOf(this.source);
+			if (index < 0) return; // not on the map
 			layers.remove(this.source, true);
 			this.insertAt = index;
-		}
-		this.source = this.buildLayer();
+			this.createLayer(); // adds it, through addToMap
+		}, 250);
 	}
 
-	/* Anders dan de basisklasse op de plek van een vervangen laag, niet bovenaan. */
 	public addToMap(): void {
-		const layers = this.map.viewer.imageryLayers;
 		const index = this.insertAt ?? (this.config.isBackground ? 0 : undefined);
 		this.insertAt = undefined;
-		if (index === undefined) layers.add(this.source);
-		else layers.add(this.source, index);
+		this.map.viewer.imageryLayers.add(this.source, index);
 		get(this.visible) ? this.show() : this.hide();
 	}
 
 	public removeFromMap(): void {
-		/* Een uitgestelde herbouw zou de laag anders weer toevoegen (een nieuwe source wordt
-		   vanzelf aan de kaart gehangen). */
-		clearTimeout(this.rebuildTimer);
-		this.rebuildTimer = undefined;
+		clearTimeout(this.rebuildTimer); // it would add the layer again
 		this.clearSelection();
 		super.removeFromMap();
 	}
 
-	/* Wat verborgen is kan niet geselecteerd zijn. */
+	/* What is hidden cannot be selected. */
 	public hide(): void {
 		super.hide();
-		if (this.source) this.clearSelection();
+		this.clearSelection();
 	}
 }

@@ -68,7 +68,7 @@
             "isBackground": false,
             "defaultAddToManager": true,
             "defaultOn": false,
-            "transparent": false,
+            "transparent": true,
             "opacity": 0,
             "attribution": "PDOK",
             "settings": {
@@ -78,7 +78,7 @@
             }
         },
         {
-            "id": "27",
+            "id": "4",
             "type": "wms",
             "title": "Saneringscontouren grond",
             "groupId": "7",

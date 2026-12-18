@@ -7,19 +7,19 @@
 
   /**
    * Specify the ARIA label for the header
-   * @type {string}
+   * @type {string | undefined}
    */
   export let uiShellAriaLabel = undefined;
 
   /**
    * Specify the `href` attribute
-   * @type {string}
+   * @type {string | undefined}
    */
   export let href = undefined;
 
   /**
    * Specify the company name
-   * @type {string}
+   * @type {string | undefined}
    */
   export let company = undefined;
 
@@ -80,11 +80,15 @@
   //import { shouldRenderHamburgerMenu } from "./navStore";
   //import HamburgerMenu from "./HamburgerMenu.svelte";
 
+  /** @type {number | undefined} */
   let winWidth = undefined;
+
+  $: isWide = winWidth !== undefined && winWidth >= expansionBreakpoint;
+  $: isNarrow = winWidth !== undefined && winWidth < expansionBreakpoint;
 
   $: isSideNavOpen =
     expandedByDefault &&
-    winWidth >= expansionBreakpoint &&
+    isWide &&
     !persistentHamburgerMenu;
   $: ariaLabel = company
     ? `${company} `
@@ -93,6 +97,7 @@
   /**
    * Parse a hex color string (#rgb, #rrggbb, #rrggbbaa) into an {r,g,b} object.
    * Returns null when the value is not a hex color.
+   * @param {unknown} color
    */
   function hexToRgb(color) {
     if (typeof color !== "string") return null;
@@ -111,6 +116,7 @@
   /**
    * Derive a "similar but different" hover tint from the header color:
    * lighten dark colors and darken light colors so the hover is always visible.
+   * @param {string} color
    */
   function computeHoverColor(color) {
     const rgb = hexToRgb(color);
@@ -119,7 +125,7 @@
     const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
     const target = luminance < 0.5 ? 255 : 0;
     const amount = 0.13;
-    const mix = (c) => Math.round(c + (target - c) * amount);
+    const mix = (/** @type {number} */ c) => Math.round(c + (target - c) * amount);
     return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
   }
 
@@ -137,7 +143,7 @@
   {#if logo !== undefined}
     <img class="logo" src={logo} alt={$_("general.logoAlt")} style="margin-left:{logoMarginLeft};margin-right:{logoMarginRight}" />
   {/if}
-  {#if ($shouldRenderHamburgerMenu && winWidth < expansionBreakpoint) || persistentHamburgerMenu}
+  {#if ($shouldRenderHamburgerMenu && isNarrow) || persistentHamburgerMenu}
     <HamburgerMenu
       bind:isOpen="{isSideNavOpen}"
       iconClose="{iconClose}"

@@ -30,7 +30,11 @@
             "setLanguage": "Set language"
         },
         "geocoder": {
-            "search": "Search Location"
+            "search": "Search location",
+            "searching": "Searching…",
+            "noResults": "No locations found for “{query}”",
+            "noResultsHint": "Check the spelling, or search for an address, place or postcode.",
+            "error": "Location search is not available right now. Try again later."
         },
         "chat": {
             "sensitiveDataWarning": {
@@ -165,6 +169,7 @@
             "title": "Digital-Twin Viewer",
             "close": "Close",
             "closeDontShowOnStart": "Close and don't show on startup",
+            "openToolHelp": "Help for {title}",
             "tabs": {
                 "intro": "Introduction",
                 "movement": "Movement"
@@ -213,6 +218,16 @@
                 "openFlood": "To open the tool, click the ''{title}'' button on the left side.",
                 "floodBreachDescription": "First select a breach location by clicking on a breach icon on the map. This will act as the starting point for the flood simulation.",
                 "floodMenuDescription": "After that, use the different options in the flooding tool to customize and run the simulation. First choose the desired scenario, for example 1:3000 years. Then you can use the 'Time slider' to play the scenario. Use the 'Play' button to automatically play the scenario, or use the arrows to view the flood step by step.",
+                "headingMeasureDepth": "Measure depth",
+                "measureDepthDescription": "To measure the water depth at a specific location, turn on the 'Measure depth' button and then click on a flooded area at the desired location. The tool can only be used when zoomed in, as the terrain height is then loaded correctly."
+            },
+            "rainStress": {
+                "headingFloodOpen": "Open {title}",
+                "headingUsingFlood": "Using {title}",
+                "description": "{title} enables you to simulate and analyze flooding caused by extreme rainfall in the area.",
+                "openFlood": "To open the tool, click the ''{title}'' button on the left side.",
+                "floodBreachDescription": "First select a region by clicking on a region on the map. This will act as the starting point for the flood simulation.",
+                "floodMenuDescription": "After that, use the different options in the tool to customize and run the simulation. First choose the desired scenario, for example 1:3000 years. Then you can use the 'Time slider' to play the scenario. Use the 'Play' button to automatically play the scenario, or use the arrows to view the flood step by step.",
                 "headingMeasureDepth": "Measure depth",
                 "measureDepthDescription": "To measure the water depth at a specific location, turn on the 'Measure depth' button and then click on a flooded area at the desired location. The tool can only be used when zoomed in, as the terrain height is then loaded correctly."
             },
@@ -284,10 +299,10 @@
             "info": "Info",
             "infoLibrary": "Add data to the map from the left side by opening a group/subgroup and enabling the checkbox, to see more information about the data click the title to open a detailed view if available.",
             "infoMyDataLibrary": "Create a custom data layer by clicking the Add button. After filling out the details, the custom layer can be added to the map.",
-            "searchPlaceholder": "Zoek Data",
-            "searchResults": "Search results",
-            "for": "for",
-            "searchNoResults": "No Results found for",
+            "searchPlaceholder": "Search data",
+            "searchResultsFor": "Search results for “{query}”",
+            "searchNoResults": "No layers found for “{query}”",
+            "filterNoResults": "No layers match the selected themes.",
             "layerNamePlaceholder": "Name of the layer...",
             "contentTypePlaceholder": "e.g. image/png or image/jpeg",
             "geojsonStylePlaceholder": "Parameter used for default styling",
@@ -298,8 +313,8 @@
             "urlNotFoundText": "URL was not found",
             "addCustomLayer": "Add Custom Layer",
             "deleteLayer": "Delete Layer",
-            "selectedThemes": "Selected Themes",
-            "filterByTheme": "Filter by Theme",
+            "selectedThemes": "Selected themes",
+            "filterByTheme": "Filter by theme",
             "enableClipping": "Enable Clipping",
             "clampToTerrain": "Clamp to Terrain",
             "styling": "Styling",
@@ -318,6 +333,10 @@
             "capabilitiesError": "Could not retrieve layers from this service. Enter the layer name manually.",
             "layers": "Layers",
             "arcgisLayersPlaceholder": "Comma-separated list of ArcGIS map layers",
+            "maxZoom": "Maximum zoom level",
+            "maxZoomPlaceholder": "Optional, default 18",
+            "styleUrl": "Style URL (Mapbox / MapLibre)",
+            "styleUrlHelper": "Optional: a style.json with sprite and labels. Replaces the colour settings.",
             "modelUrl": "Model URL",
             "timeKey": "Time key",
             "orientationKey": "Orientation key"
@@ -326,6 +345,9 @@
             "label": "Layer Manager",
             "baseLayers": "Background layers",
             "thematicLayers": "Thematic layers",
+            "noThematicLayers": "There are no thematic layers on the map yet.",
+            "noThematicLayersHint": "Add data from the {title} to see it here.",
+            "addLayers": "Add layers",
             "myLayers": "My layers",
             "dragDroppedLayers": "Drag and dropped layers",
             "opacity": "Opacity",
@@ -380,11 +402,13 @@
         "backgroundControls": {
             "opacity": "Globe Opacity",
             "terrain": "Terrain",
+            "verticalExaggeration": "Vertical exaggeration",
             "subsurfaceExaggeration": "Subsurface exaggeration"
         },
         "voxel": {
             "property": "Property",
             "legend": "Legend",
+            "shading": "Face shading",
             "slicing": "Slicing",
             "westEast": "West–East",
             "southNorth": "South–North",
@@ -430,6 +454,19 @@
             "noData": "No data, press an object for more information",
             "attribute": "Attribute",
             "value": "Value",
+            "yes": "Yes",
+            "no": "No",
+            "bro": {
+                "graphTab": "Graph",
+                "dataTab": "Data",
+                "graphType": "Graph type",
+                "layers": "Layers",
+                "loading": "Fetching BRO data...",
+                "loadError": "Failed to fetch BRO data",
+                "graphError": "Failed to fetch BRO graph",
+                "retry": "Retry",
+                "broloket": "View in BROloket"
+            },
             "link": "Link",
             "open": "Open",
             "noPdfViewer": "No online PDF viewer installed"
@@ -478,6 +515,7 @@
             "skyAtmosphere": "Sky Atmosphere",
             "FPSCounter": "FPS Counter",
             "inspector": "Tile Inspector",
+            "voxelInspector": "Voxel Inspector",
             "coordinates": "Coordinates",
             "cameraPosition": "Camera Position",
             "dragAndDropFiles": "Drag and Drop Files",
@@ -554,6 +592,17 @@
             "searchBreach": "Search breach",
             "timeSlider": "Time slider"
         },
+        "rainStress": {
+            "label": "Extreme rainfall",
+            "chosenRegion": "Chosen region",
+            "noRegionSelected": "No region selected",
+            "otherRegions": "Other regions",
+            "searchRegion": "Search region",
+            "noResults": "No results",
+            "scenario": "Scenario",
+            "scenarioItem": "{amount}mm in 48 hours",
+            "hourSinceRainfall": "hours since rainfall"
+        },
         "isochrones": {
             "label": "Isochrones",
             "reset": "Reset",
@@ -563,6 +612,8 @@
             "enterApiKey": "Enter GeodanMaps API key here...",
             "calculate": "Calculate isochrones",
             "calculating": "Calculating...",
+            "loadingData": "Loading plan data...",
+            "calculationFailed": "The calculation failed, see the log for more information",
             "totalPopulation": "Total new residents",
             "legendTitle": "Legend",
             "settlementPercentage": "Settlement Percentage"

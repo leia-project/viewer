@@ -30,7 +30,11 @@
             "setLanguage": "Taal instellen"
         },
         "geocoder": {
-            "search": "Zoek Locatie"
+            "search": "Zoek Locatie",
+            "searching": "Zoeken…",
+            "noResults": "Geen locaties gevonden voor “{query}”",
+            "noResultsHint": "Controleer de spelling, of zoek op een adres, plaats of postcode.",
+            "error": "Locatie zoeken is op dit moment niet beschikbaar. Probeer het later opnieuw."
         },
         "chat": {
             "sensitiveDataWarning": {
@@ -165,6 +169,7 @@
             "title": "Digital-Twin Viewer",
             "close": "Sluiten",
             "closeDontShowOnStart": "Sluit en geef niet meer weer bij opstarten",
+            "openToolHelp": "Help bij {title}",
             "tabs": {
                 "intro": "Introductie",
                 "movement": "Beweging"
@@ -213,6 +218,16 @@
                 "openFlood": "Om de tool te openen, klikt u op de knop ''{title}'' aan de linkerkant.",
                 "floodBreachDescription": "Selecteer eerst een breslocatie door op de kaart een bresicoon aan te klikken. Dit zal fungeren als het startpunt voor de overstromingssimulatie.",
                 "floodMenuDescription": "Gebruik vervolgens de verschillende opties in de overstromingstool om de simulatie aan te passen en uit te voeren. Kies eerst het gewenste scenario, bijvoorbeeld 1:3000 jaar. Vervolgens kun je de 'Tijd slider' gebruiken om het scenario af te spelen. Gebruik de 'Play' knop om automatisch het scenario zich te laten afspelen, of gebruik de pijltjes om per tijdstap de overstroming te bekijken.",
+                "headingMeasureDepth": "Diepte meten",
+                "measureDepthDescription": "Om de waterdiepte op een specifieke locatie te meten, zet de 'Diepte meten' knop aan en klik vervolgens op een overstroomd gebied op de gewenste locatie. De tool kan alleen gebruikt worden als je ingezoomd bent, omdat de terreinhoogte dan juist ingeladen wordt."
+            },
+            "rainStress": {
+                "headingFloodOpen": "Open {title}",
+                "headingUsingFlood": "Gebruik van {title}",
+                "description": "{title} stelt u in staat om overstromingen door extreme neerslag in het gebied te simuleren en te analyseren.",
+                "openFlood": "Om de tool te openen, klikt u op de knop ''{title}'' aan de linkerkant.",
+                "floodBreachDescription": "Selecteer eerst een regio door op de kaart een regio aan te klikken. Dit zal fungeren als het startpunt voor de overstromingssimulatie.",
+                "floodMenuDescription": "Gebruik vervolgens de verschillende opties in de tool om de simulatie aan te passen en uit te voeren. Kies eerst het gewenste scenario, bijvoorbeeld 1:3000 jaar. Vervolgens kun je de 'Tijd slider' gebruiken om het scenario af te spelen. Gebruik de 'Play' knop om automatisch het scenario zich te laten afspelen, of gebruik de pijltjes om per tijdstap de overstroming te bekijken.",
                 "headingMeasureDepth": "Diepte meten",
                 "measureDepthDescription": "Om de waterdiepte op een specifieke locatie te meten, zet de 'Diepte meten' knop aan en klik vervolgens op een overstroomd gebied op de gewenste locatie. De tool kan alleen gebruikt worden als je ingezoomd bent, omdat de terreinhoogte dan juist ingeladen wordt."
             },
@@ -291,10 +306,10 @@
             "info": "Informatie",
             "infoLibrary": "Voeg data aan de kaart toe door aan de linkerkant een groep te openen en de checkbox voor de data aan te vinken, om meer informatie over de data te zien klik de titel aan om gedetailleerde informatie aan de rechterkant te tonen wanneer beschikbaar.",
             "infoMyDataLibrary": "Maak een eigen datalaag aan door op de knop Toevoegen te klikken. Na het invullen van de gegevens kan de datalaag aan de kaart worden toegevoegd.",
-            "searchPlaceholder": "Zoek Data",
-            "searchResults": "Zoekresultaten",
-            "for": "voor",
-            "searchNoResults": "Geen resultaten voor",
+            "searchPlaceholder": "Zoek data",
+            "searchResultsFor": "Zoekresultaten voor “{query}”",
+            "searchNoResults": "Geen lagen gevonden voor “{query}”",
+            "filterNoResults": "Geen lagen gevonden voor de geselecteerde thema's.",
             "layerNamePlaceholder": "Naam van de laag...",
             "contentTypePlaceholder": "bijv. image/png of image/jpeg",
             "geojsonStylePlaceholder": "Parameter voor standaardstijl",
@@ -325,6 +340,10 @@
             "capabilitiesError": "Kon geen lagen ophalen van deze service. Voer de laagnaam handmatig in.",
             "layers": "Lagen",
             "arcgisLayersPlaceholder": "Komma-gescheiden lijst van ArcGIS-kaartlagen",
+            "maxZoom": "Maximaal zoomniveau",
+            "maxZoomPlaceholder": "Optioneel, standaard 18",
+            "styleUrl": "Stijl-URL (Mapbox / MapLibre)",
+            "styleUrlHelper": "Optioneel: een style.json met sprite en labels. Vervangt de kleurinstellingen.",
             "modelUrl": "Model-URL",
             "timeKey": "Tijdsleutel",
             "orientationKey": "Oriëntatiesleutel"
@@ -333,6 +352,9 @@
             "label": "Lagenbeheer",
             "baseLayers": "Achtergrondlagen",
             "thematicLayers": "Thematische lagen",
+            "noThematicLayers": "Er staan nog geen thematische lagen op de kaart.",
+            "noThematicLayersHint": "Voeg data toe vanuit de {title} om die hier te zien.",
+            "addLayers": "Lagen toevoegen",
             "myLayers": "Mijn lagen",
             "dragDroppedLayers": "Drag and dropped lagen",
             "opacity": "Transparantie",
@@ -387,11 +409,13 @@
         "backgroundControls": {
             "opacity": "Wereld Transparantie",
             "terrain": "Terrein",
+            "verticalExaggeration": "Verticale overdrijving",
             "subsurfaceExaggeration": "Overdrijving ondergrond"
         },
         "voxel": {
             "property": "Eigenschap",
             "legend": "Legenda",
+            "shading": "Vlakbelichting",
             "slicing": "Doorsneden",
             "westEast": "West–Oost",
             "southNorth": "Zuid–Noord",
@@ -437,6 +461,19 @@
             "noData": "Geen data, Klik op een object voor meer informatie",
             "attribute": "Attribuut",
             "value": "Waarde",
+            "yes": "Ja",
+            "no": "Nee",
+            "bro": {
+                "graphTab": "Grafiek",
+                "dataTab": "Gegevens",
+                "graphType": "Grafiektype",
+                "layers": "Lagen",
+                "loading": "BRO gegevens ophalen...",
+                "loadError": "Ophalen van BRO gegevens mislukt",
+                "graphError": "Ophalen van BRO grafiek mislukt",
+                "retry": "Opnieuw proberen",
+                "broloket": "Bekijk in BROloket"
+            },
             "link": "Link",
             "open": "Openen",
             "noPdfViewer": "Geen online PDF-viewer geïnstalleerd"
@@ -485,6 +522,7 @@
             "skyAtmosphere": "Lucht Atmosfeer",
             "FPSCounter": "FPS Teller",
             "inspector": "Tegel Inspecteur",
+            "voxelInspector": "Voxel Inspecteur",
             "coordinates": "Coördinaten",
             "cameraPosition": "Camera Positie",
             "dragAndDropFiles": "Bestanden Inslepen",
@@ -561,6 +599,17 @@
             "searchBreach": "Zoek bres",
             "timeSlider": "Tijd slider"
         },
+        "rainStress": {
+            "label": "Extreme neerslag",
+            "chosenRegion": "Gekozen regio",
+            "noRegionSelected": "Geen regio geselecteerd",
+            "otherRegions": "Overige regio's",
+            "searchRegion": "Zoek regio",
+            "noResults": "Geen resultaten",
+            "scenario": "Scenario",
+            "scenarioItem": "{amount}mm in 48 uur",
+            "hourSinceRainfall": "uur na stortbui"
+        },
         "isochrones": {
             "label": "Isochronen",
             "reset": "Resetten",
@@ -570,6 +619,8 @@
             "enterApiKey": "Voer GeodanMaps API-sleutel in...",
             "calculate": "Bereken autoreistijdafstanden",
             "calculating": "Berekenen...",
+            "loadingData": "Plandata laden...",
+            "calculationFailed": "De berekening is mislukt, zie het logboek voor meer informatie",
             "totalPopulation": "Aantal nieuwe inwoners",
             "legendTitle": "Druk op de woningmarkt",
             "settlementPercentage": "Vestigingspercentage"

@@ -1,26 +1,38 @@
 import * as Cesium from "cesium";
 import { get, type Unsubscriber } from "svelte/store";
+import { depthTicks } from "./depth-ticks";
 import type { Map } from "./map";
+import { formatDatumHeight, toRenderedHeight } from "./subsurface-exaggeration";
 
-export const NAP_OFFSET_M = 44;
+export interface DepthScaleOptions {
+	/** Draw the vertical line spanning the scale. */
+	showLine?: boolean;
+}
 
 export class DepthScale {
 	private polylines: Cesium.PolylineCollection;
 	private labels: Cesium.LabelCollection;
 	private unsubscribers: Array<Unsubscriber>;
+	private showLine: boolean;
 
+	/**
+	 * @param top    highest interval top, metres in the map's vertical datum
+	 * @param bottom lowest interval base, metres in the map's vertical datum
+	 */
 	constructor(
 		private map: Map,
 		private lon: number,
 		private lat: number,
-		private topM: number,
-		private bottomM: number,
-		private pivotZ: number = NAP_OFFSET_M
+		private top: number,
+		private bottom: number,
+		options: DepthScaleOptions = {}
 	) {
+		this.showLine = options.showLine ?? true;
+
 		this.polylines = new Cesium.PolylineCollection();
 		this.labels = new Cesium.LabelCollection();
-		// Force initial build of depth scale and subscribe to subsurface ex. changes
-		this.unsubscribers = [map.options.subsurfaceExaggeration.subscribe(() => this.rebuild())];
+		// Builds now and on every exaggeration change
+		this.unsubscribers = [map.options.exaggeration.subscribe(() => this.rebuild())];
 	}
 
 	public setPosition(lon: number, lat: number): void {
@@ -33,45 +45,32 @@ export class DepthScale {
 		this.rebuild();
 	}
 
-	/**
-	 * True height to rendered height: the subsurface exaggeration stretches
-	 * away from the pivot datum (same formula as {@link VoxelLayer.stretchZ},
-	 * so pass the layer's pivot), matching what happens to the voxels. Labels
-	 * keep true depths at stretched positions.
-	 */
-	private displayHeight(ellipsoidal: number): number {
-		const k = get(this.map.options.subsurfaceExaggeration);
-
-		return this.pivotZ + k * (ellipsoidal - this.pivotZ);
-	}
-
 	private build(): void {
-		this.polylines.add({
-			positions: [
-				Cesium.Cartesian3.fromRadians(this.lon, this.lat, this.displayHeight(this.topM)),
-				Cesium.Cartesian3.fromRadians(this.lon, this.lat, this.displayHeight(this.bottomM))
-			],
-			width: 2,
-			material: Cesium.Material.fromType(Cesium.Material.ColorType, {
-				color: Cesium.Color.WHITE
-			})
-		});
+		// Labels show datum heights, placed where the layer renders them
+		const factors = get(this.map.options.exaggeration);
+		const datum = get(this.map.options.verticalDatum);
 
-		const topNap = this.topM - this.pivotZ;
-		const bottomNap = this.bottomM - this.pivotZ;
-		const step = tickIntervalForVe(get(this.map.options.subsurfaceExaggeration));
-		const firstTickNap = Math.floor(topNap / step) * step;
+		const displayHeight = (height: number) => toRenderedHeight(height + datum.offset, factors);
 
-		for (let nap = firstTickNap; nap >= bottomNap; nap -= step) {
-			const ellipsoidal = nap + this.pivotZ;
+		if (this.showLine) {
+			this.polylines.add({
+				positions: [
+					Cesium.Cartesian3.fromRadians(this.lon, this.lat, displayHeight(this.top)),
+					Cesium.Cartesian3.fromRadians(this.lon, this.lat, displayHeight(this.bottom))
+				],
+				width: 2,
+				material: Cesium.Material.fromType(Cesium.Material.ColorType, {
+					color: Cesium.Color.WHITE
+				})
+			});
+		}
 
+		const ticks = depthTicks(this.top, this.bottom, factors.subsurface * factors.scene);
+
+		for (const tick of ticks) {
 			this.labels.add({
-				position: Cesium.Cartesian3.fromRadians(
-					this.lon,
-					this.lat,
-					this.displayHeight(ellipsoidal)
-				),
-				text: formatNap(nap),
+				position: Cesium.Cartesian3.fromRadians(this.lon, this.lat, displayHeight(tick)),
+				text: `— ${formatDatumHeight(tick, datum)}`,
 				font: "14px sans-serif",
 				fillColor: Cesium.Color.WHITE,
 				outlineColor: Cesium.Color.BLACK,
@@ -79,7 +78,7 @@ export class DepthScale {
 				style: Cesium.LabelStyle.FILL_AND_OUTLINE,
 				horizontalOrigin: Cesium.HorizontalOrigin.LEFT,
 				verticalOrigin: Cesium.VerticalOrigin.CENTER,
-				pixelOffset: new Cesium.Cartesian2(8, 0)
+				pixelOffset: new Cesium.Cartesian2(4, 0)
 			});
 		}
 	}
@@ -88,18 +87,34 @@ export class DepthScale {
 		this.polylines.removeAll();
 		this.labels.removeAll();
 		this.build();
-		this.map.refresh();
+		this.refreshWithLabels();
 	}
 
 	public addToScene(): void {
 		this.map.viewer.scene.primitives.add(this.polylines);
 		this.map.viewer.scene.primitives.add(this.labels);
+		this.refreshWithLabels();
+	}
+
+	/**
+	 * Render now and once more after this frame: label glyphs are written to
+	 * the texture atlas during the first render pass, so with requestRenderMode
+	 * the tick text would stay invisible until the camera moves.
+	 */
+	private refreshWithLabels(): void {
+		this.map.refresh();
+		const scene = this.map.viewer.scene;
+		const unlisten = scene.postRender.addEventListener(() => {
+			unlisten();
+			this.map.refresh();
+		});
 	}
 
 	public removeFromScene(): void {
 		this.unsubscribers.forEach((unsubscribe) => unsubscribe());
 		this.map.viewer.scene.primitives.remove(this.polylines);
 		this.map.viewer.scene.primitives.remove(this.labels);
+		this.map.refresh();
 	}
 
 	public setVisible(visible: boolean): void {
@@ -107,28 +122,4 @@ export class DepthScale {
 		this.labels.show = visible;
 		this.map.refresh();
 	}
-}
-
-function formatNap(z: number) {
-	const sign = z > 0 ? "+" : "";
-
-	return `${sign}${z}m NAP`;
-}
-
-/** Returns the tick interval in meters for a given vertical exaggeration
- * to prevent squishing the labels at low level of vertical exaggeration
- * and to prevent too sparse labels at high vertical exaggeration.
- */
-function tickIntervalForVe(vertExag: number): number {
-	if (vertExag >= 80) {
-		return 10;
-	}
-	if (vertExag >= 40) {
-		return 15;
-	}
-	if (vertExag >= 15) {
-		return 20;
-	}
-
-	return 40;
 }
