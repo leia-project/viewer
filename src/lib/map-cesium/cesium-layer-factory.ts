@@ -12,6 +12,7 @@ import { BasiskaartLayer } from "./layers/basiskaart-layer";
 import { WellsLayer } from "./layers/wells/wells-layer";
 import { VectorTilesLayer } from "./layers/vector-tiles-layer";
 import { I3sLayer } from "./layers/i3s-layer";
+import { CzmlLayer } from "./layers/czml-layer";
 import { ModelAnimation } from "./layers/model-animation";
 import { GeoJsonLayer } from "./layers/geojson-layer";
 import { ArcGISLayer } from "./layers/arcgis-layer";
@@ -57,6 +58,8 @@ export class CesiumLayerFactory {
 				return this.createIconLayer(map, config);
 			case "modelanimation":
 				return this.createModelAnimation(map, config);
+			case "czml":
+				return new CzmlLayer(map, config);
 			case "dropped-glb":
 				return this.createDroppedGLBLayer(map, config);
 			case "custom":

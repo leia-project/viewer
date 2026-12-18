@@ -318,7 +318,7 @@ Layer definition
 |value|description|type|
 |-|-|-|
 |id|Unique layer id|string|
-|type|Layer type, supported layer types:<br /> ```basiskaart```, ```wms```, ```wmts```, ```tms```, ```vectortiles```, ```3dtiles```, ```3dtiles-voxel```, ```geojson```, ```modelanimation```, ```custom```|string|
+|type|Layer type, supported layer types:<br /> ```basiskaart```, ```wms```, ```wmts```, ```tms```, ```vectortiles```, ```3dtiles```, ```3dtiles-voxel```, ```geojson```, ```modelanimation```, ```czml```, ```custom```|string|
 |title|Layer title|string|
 |groupId|Id of the group where this layer belongs to or empty string, will be placed under uncategorized in library|string|
 |description|Simple text field in which a layer description can be provided|string|
@@ -807,6 +807,57 @@ See [Subsurface layers](#subsurface-layers) for a full layer example.
 }
 ```
 
+
+#### LayerSettings for type czml
+
+A [CZML](https://github.com/CesiumGS/cesium/wiki/CZML-Guide) layer. CZML is the Cesium format for anything that moves or
+changes over time: positions, orientations, colors and geometry can all be given as a series of values with timestamps,
+and Cesium interpolates between them. The layer loads a CZML document over http(s), or follows a live stream over a
+websocket, where each message is an array of CZML packets that is merged into the layer as it arrives.
+
+Because CZML describes the data and not the viewer, one layer type covers a wide range of time-dependent data: vehicles
+with a 3D model that drive, sail or fly along a route, a surface that changes shape, a volume that drifts with the wind.
+Entity properties are shown in a small card above the object when it is clicked, so a moving object keeps its
+information next to it.
+
+|value|description|default|type|
+|-|-|-|-|
+|url|URL of the CZML document (`http(s)://`) or of the live stream (`ws(s)://`)||string|
+|card|Show the properties of an entity in a card above it when it is clicked. Set it to false to leave clicks to the `featureInfo` tool|true|boolean|
+|camera|Send the camera position to the server over the websocket, as `{"camera":{"lon":...,"lat":...,"height":...,"lookLon":...,"lookLat":...}}`, at most once per second. A server can use it to send only what is in view|false|boolean|
+|sliders|Controls shown with the layer in the layer manager. Each change is sent over the websocket as `{"<id>":<value>}`, so the server can respond to it. Only for a websocket url|[]|array[Slider]|
+
+Slider
+
+|value|description|type|
+|-|-|-|
+|id|Key sent to the server when the slider moves|string|
+|title|Label shown above the slider|string|
+|min|Lowest value|number|
+|max|Highest value|number|
+|step|Step size|number|
+|value|Value at start|number|
+
+```json
+{
+	"id": "1",
+	"type": "czml",
+	"title": "Trains",
+	"groupId": "1",
+	"defaultAddToManager": true,
+	"defaultOn": true,
+	"settings": {
+		"url": "wss://some-site.nl/live/czml/trains",
+		"camera": true,
+		"sliders": [{ "id": "wind", "title": "Wind (m/s)", "min": 0, "max": 25, "step": 1, "value": 6 }]
+	}
+}
+```
+
+A CZML entity may carry a `shader` property with a
+[CustomShader](https://cesium.com/learn/cesiumjs/ref-doc/CustomShader.html) definition, which is applied to the model of
+that entity. The uniform `u_time` is kept up to date by the layer, so a shader can animate without the data being
+resent. A shader that fails to compile is switched off for that entity alone, and the rest of the layer keeps drawing.
 
 ### Tools configuration ("tools: {}")
 
