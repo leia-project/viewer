@@ -1,1 +1,0 @@
-declare module "tile-kiln";

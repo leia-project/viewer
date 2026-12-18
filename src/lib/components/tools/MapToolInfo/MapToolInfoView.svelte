@@ -158,13 +158,6 @@
 			"ISC"
 		),
 		new Attribution(
-			"tile-kiln",
-			"Used for vector tile generation utilities.",
-			"devTristan",
-			"https://github.com/devTristan/tile-kiln",
-			"MIT"
-		),
-		new Attribution(
 			"gdal3.js",
 			"Used for geopackage data processing.",
 			"bugra9",
