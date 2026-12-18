@@ -10,7 +10,6 @@ import { appliesSubsurfaceExaggeration } from "./subsurface-exaggeration";
 import { WmsLayer } from "./layers/wms-layer";
 import { BasiskaartLayer } from "./layers/basiskaart-layer";
 import { WellsLayer } from "./layers/wells/wells-layer";
-import { VectorTilesLayer } from "./layers/vector-tiles-layer";
 import { I3sLayer } from "./layers/i3s-layer";
 import { ModelAnimation } from "./layers/model-animation";
 import { GeoJsonLayer } from "./layers/geojson-layer";
@@ -21,6 +20,7 @@ import { IconLayer } from "./layers/icon-layer";
 import { WfsLayer } from "./layers/wfs-layer";
 import { OgcFeaturesLayer } from "./layers/ogc-features-layer";
 import { VoxelLayer } from "./layers/voxel/voxel-layer";
+import { MvtLayer } from "./layers/mvt-layer";
 
 export class CesiumLayerFactory {
 	public convert(map: Map, config: LayerConfig): CesiumLayer<unknown> | undefined {
@@ -35,8 +35,6 @@ export class CesiumLayerFactory {
 				return this.createArcGIS(map, config);
 			case "basiskaart":
 				return this.createBasiskaart(map, config);
-			case "vectortiles":
-				return this.createVectorTilesLayer(map, config);
 			case "3dtiles":
 				return this.create3DTiles(map, config);
 			case "3dtiles-voxel":
@@ -45,6 +43,8 @@ export class CesiumLayerFactory {
 				return this.createGeoJsonLayer(map, config);
 			case "geojson":
 				return this.createGeoJsonLayer(map, config);
+			case "mvt":
+				return this.createMvtLayer(map, config);
 			case "ogc-features":
 				return this.createOgcFeaturesLayer(map, config);
 			/* Shapefile support built in via shapefile NPM module and GeoJSON layer, but not enabled
@@ -92,8 +92,8 @@ export class CesiumLayerFactory {
 		return new VoxelLayer(map, layerConfig);
 	}
 
-	private createVectorTilesLayer(map: Map, layerConfig: LayerConfig): CesiumLayer<ImageryLayer> {
-		return new VectorTilesLayer(map, layerConfig);
+	private createMvtLayer(map: Map, layerConfig: LayerConfig): MvtLayer {
+		return new MvtLayer(map, layerConfig);
 	}
 
 	private createWms(map: Map, layerConfig: LayerConfig): CesiumLayer<ImageryLayer> {
