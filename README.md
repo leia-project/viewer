@@ -809,6 +809,8 @@ A tile without features may be answered with an empty body, `204` or `404`.
 	"title": "BGT (vector tiles)",
 	"defaultAddToManager": true,
 	"settings": {
+		"minZoom": 17,
+		"maxZoom": 17,
 		"url": "https://api.pdok.nl/kadaster/bgt/ogc/v1/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt",
 		"extent": [3.3, 51.2, 4.3, 51.8],
 		"styleUrl": "https://api.pdok.nl/kadaster/bgt/ogc/v1/styles/bgt_standaardvisualisatie__webmercatorquad?f=mapbox"
