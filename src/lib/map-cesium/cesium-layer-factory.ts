@@ -44,7 +44,7 @@ export class CesiumLayerFactory {
 			case "geojson":
 				return this.createGeoJsonLayer(map, config);
 			case "mvt":
-				return new MvtLayer(map, config);
+				return this.createMvtLayer(map, config);
 			case "ogc-features":
 				return this.createOgcFeaturesLayer(map, config);
 			/* Shapefile support built in via shapefile NPM module and GeoJSON layer, but not enabled
@@ -90,6 +90,10 @@ export class CesiumLayerFactory {
 
 	private create3DTilesVoxel(map: Map, layerConfig: LayerConfig): VoxelLayer {
 		return new VoxelLayer(map, layerConfig);
+	}
+
+	private createMvtLayer(map: Map, layerConfig: LayerConfig): MvtLayer {
+		return new MvtLayer(map, layerConfig);
 	}
 
 	private createWms(map: Map, layerConfig: LayerConfig): CesiumLayer<ImageryLayer> {
