@@ -11,6 +11,10 @@ import Style, { type StyleFunction } from "ol/style/Style.js";
 
    - An image is fixed once drawn: a different style means a new provider. Providers of the
      same layer share their decoded tiles (`cache`), so a new provider fetches nothing again.
+   - A service that stops at a certain level is drawn
+     at deeper zooms as well: a deeper tile is drawn from the decoded features of its ancestor
+     at the deepest level, restyled at the resolution of the deeper level (overzoom). This
+     stays sharp, where Cesium stretching the deepest tile would blur it.
    - Clicking goes through Cesium: it calls `pickFeatures` with the tile under the click, which
      looks the features up in the decoded geometry. */
 
@@ -43,7 +47,8 @@ export interface MvtImageryProviderOptions {
 	style: StyleFunction; // returns nothing for a feature that should not be drawn
 	cache: TileCache;
 	extent?: [number, number, number, number]; // [west, south, east, north] in degrees
-	maximumLevel?: number; // deeper than this, Cesium stretches the tiles of this level
+	maximumLevel?: number; // deepest level offered; deeper levels are drawn from the data level
+	maximumDataLevel?: number; // deepest level the service has tiles for (default: maximumLevel)
 	minimumDataLevel?: number; // shallower than this the service has no data: nothing is requested
 	pickable: boolean; // false for the highlight layer, which sits on top of the layer itself
 	onError: (error: unknown) => void;
@@ -59,6 +64,7 @@ export class MvtImageryProvider {
 	readonly tileHeight = TILE_UNITS;
 	readonly minimumLevel = 0;
 	readonly maximumLevel: number;
+	readonly maximumDataLevel: number;
 	readonly hasAlphaChannel = true;
 	readonly errorEvent = new Cesium.Event();
 
@@ -66,6 +72,7 @@ export class MvtImageryProvider {
 
 	constructor(private readonly options: MvtImageryProviderOptions) {
 		this.maximumLevel = options.maximumLevel ?? 18;
+		this.maximumDataLevel = Math.min(options.maximumDataLevel ?? this.maximumLevel, this.maximumLevel);
 		this.rectangle = options.extent
 			? Cesium.Rectangle.fromDegrees(...options.extent)
 			: this.tilingScheme.rectangle;
@@ -85,14 +92,10 @@ export class MvtImageryProvider {
 		request?: Cesium.Request
 	): Promise<HTMLCanvasElement> | undefined {
 		if (level < (this.options.minimumDataLevel ?? 0)) return Promise.resolve(this.empty());
+		if (level > this.maximumDataLevel) return this.overzoomedImage(x, y, level, request);
 		return this.tileFeatures(level, x, y, request)?.then(
 			(features) => this.draw(features, level),
-			(error) => {
-				/* Rejecting a cancelled request makes Cesium ask again when it needs the tile. */
-				if (request?.state === Cesium.RequestState.CANCELLED) throw error;
-				this.options.onError(error);
-				return this.empty();
-			}
+			(error) => this.failed(request, error)
 		);
 	}
 
@@ -106,7 +109,16 @@ export class MvtImageryProvider {
 	): Promise<Cesium.ImageryLayerFeatureInfo[]> | undefined {
 		if (!this.options.pickable || level < (this.options.minimumDataLevel ?? 0)) return undefined;
 		const [px, py] = this.tileCoordinates(x, y, level, longitude, latitude);
-		return this.tileFeatures(level, x, y)?.then(
+		/* Deeper than the data level, the features come from the tile's ancestor (see
+		   requestImage), in the drawing units of the tile under the click. */
+		const depth = Math.max(0, level - this.maximumDataLevel);
+		const features = depth
+			? this.tileFeatures(level - depth, x >> depth, y >> depth)?.then(
+					(ancestor) => this.overzoomFeatures(ancestor, depth, x, y),
+					() => []
+				)
+			: this.tileFeatures(level, x, y);
+		return features?.then(
 			(features) =>
 				pickAt(features, px, py, (feature) => this.options.style(feature, resolution(level))).map(
 					toFeatureInfo
@@ -154,6 +166,60 @@ export class MvtImageryProvider {
 			});
 	}
 
+	/* A tile deeper than the data level, drawn from its ancestor at the data level: the
+	   ancestor's features are rescaled into the drawing units of the requested tile and styled
+	   at the resolution of the requested level, so the drawing stays sharp (overzoom). */
+	private overzoomedImage(
+		x: number,
+		y: number,
+		level: number,
+		request?: Cesium.Request
+	): Promise<HTMLCanvasElement> | undefined {
+		const depth = level - this.maximumDataLevel;
+		return this.tileFeatures(this.maximumDataLevel, x >> depth, y >> depth, request)?.then(
+			(ancestor) => this.draw(this.overzoomFeatures(ancestor, depth, x, y), level),
+			(error) => this.failed(request, error)
+		);
+	}
+
+	/* The features of an ancestor tile in the drawing units of one of its deeper tiles: the tile
+	   covers 1 / 2^depth of the ancestor, drawn 2^depth times as large. Features outside the
+	   tile are left out. The ancestor's features are shared (the cache), so they are copied. */
+	private overzoomFeatures(
+		features: RenderFeature[],
+		depth: number,
+		x: number,
+		y: number
+	): RenderFeature[] {
+		const scale = 2 ** depth;
+		const size = TILE_UNITS / scale; // the requested tile in the units of its ancestor
+		const left = (x & (scale - 1)) * size;
+		const top = (y & (scale - 1)) * size;
+		const result: RenderFeature[] = [];
+		for (const feature of features) {
+			const [minX, minY, maxX, maxY] = feature.getExtent();
+			if (maxX <= left || minX >= left + size || maxY <= top || minY >= top + size) continue;
+			const source = feature.getFlatCoordinates();
+			const stride = feature.getStride();
+			const coordinates = new Array<number>(source.length);
+			for (let i = 0; i < source.length; i += stride) {
+				coordinates[i] = (source[i] - left) * scale;
+				coordinates[i + 1] = (source[i + 1] - top) * scale;
+			}
+			result.push(
+				new RenderFeature(
+					feature.getType(),
+					coordinates,
+					feature.getEnds() ?? [],
+					stride,
+					feature.getProperties(),
+					feature.getId()
+				)
+			);
+		}
+		return result;
+	}
+
 	private draw(features: RenderFeature[], level: number): HTMLCanvasElement {
 		const canvas = document.createElement("canvas");
 		const context = toContext(canvas.getContext("2d")!, {
@@ -188,6 +254,14 @@ export class MvtImageryProvider {
 			this.emptyTile.width = this.emptyTile.height = TILE_UNITS * PIXEL_RATIO;
 		}
 		return this.emptyTile;
+	}
+
+	/* What a failed tile request becomes: an empty tile, and the error reported. */
+	private failed(request: Cesium.Request | undefined, error: unknown): HTMLCanvasElement {
+		/* Rejecting a cancelled request makes Cesium ask again when it needs the tile. */
+		if (request?.state === Cesium.RequestState.CANCELLED) throw error;
+		this.options.onError(error);
+		return this.empty();
 	}
 
 	/* A position (in radians) as drawing units within a tile. */

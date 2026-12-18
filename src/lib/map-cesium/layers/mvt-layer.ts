@@ -48,8 +48,10 @@ export interface MvtProperty {
      extent       [west, south, east, north] in degrees
      minZoom      shallowest level at which the service has tiles (default: from the style's
                   source, otherwise 0); zoomed out further, nothing is requested
-     maxZoom      deepest level at which tiles are requested (default: from the style's source,
-                  otherwise 18)
+     maxZoom      deepest level at which the service has tiles (default: from the style's
+                  source, otherwise 18); deeper levels are drawn from these (overzoom)
+     overzoom     how many levels deeper than maxZoom the tiles of maxZoom are still drawn
+                  (default: 4)
      styleUrl     Mapbox / MapLibre style (style.json); replaces the built-in style
      style        overrides of the built-in style (LayerStyle)
      geometryType geometry type of the features, e.g. "MultiPolygon"; decides which style
@@ -198,6 +200,10 @@ export class MvtLayer extends CesiumImageryLayer {
 
 	private buildLayer(style: StyleFunction, pickable: boolean): Cesium.ImageryLayer {
 		const settings = this.config.settings;
+		/* The deepest level the service has tiles for, and how much deeper its tiles may still
+		   be drawn from (overzoom): Cesium is offered tiles down to maxZoom + overzoom. */
+		const maxZoom = settings["maxZoom"] ?? this.glStyle?.maxZoom ?? 18;
+		const overzoom = settings["overzoom"] ?? 4;
 		const provider = new MvtImageryProvider({
 			url: settings["url"],
 			headers: settings["headers"],
@@ -205,7 +211,8 @@ export class MvtLayer extends CesiumImageryLayer {
 			cache: this.cache,
 			extent: this.extent,
 			minimumDataLevel: settings["minZoom"] ?? this.glStyle?.minZoom,
-			maximumLevel: settings["maxZoom"] ?? this.glStyle?.maxZoom,
+			maximumLevel: maxZoom + overzoom,
+			maximumDataLevel: maxZoom,
 			pickable,
 			onError: (error) => {
 				/* Once per layer: when the server is down, every tile fails. */
