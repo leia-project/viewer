@@ -9,13 +9,9 @@ export default defineConfig(({ command, mode }) => {
   // Load env file based on `mode` in the current working directory and append to process.env
   // Set the third parameter to '' to load all env regardless of the `VITE_` prefix.
   process.env = {...process.env, ...loadEnv(mode, process.cwd(), '')};
-  const cesiumBaseUrl = `${process.env.APP_URL}/Cesium`
 
   return {
       define: {
-        // This is the base url for static files that CesiumJS needs to load.
-        // Set to an empty string to place the files at the site's root path
-        CESIUM_BASE_URL: JSON.stringify(cesiumBaseUrl),
         "process.env": process.env
       },
       plugins: [

@@ -24,11 +24,11 @@ export function escapeHtml(text: string): string {
 		.replace(/'/g, "&#39;");
 }
 
-/** Returns the absolute URL when it uses http(s), otherwise `undefined`. */
-export function safeHttpUrl(value: unknown): string | undefined {
+/** Returns the absolute URL (relative values resolve against `baseUrl`) when it uses http(s), otherwise `undefined`. */
+export function safeHttpUrl(value: unknown, baseUrl: string = window.location.href): string | undefined {
 	if (typeof value !== "string") return undefined;
 	try {
-		const url = new URL(value.trim(), window.location.href);
+		const url = new URL(value.trim(), baseUrl);
 		return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
 	} catch {
 		return undefined;

@@ -20,7 +20,6 @@ export default class FlyCamera {
 	public lastTime: number;
 	public deltaTime: number;
 	public clickHandler: Cesium.ScreenSpaceEventHandler;
-	public base = process.env.APP_URL;
 
 	public movementHandler: Cesium.ScreenSpaceEventHandler;
 
@@ -370,8 +369,7 @@ export default class FlyCamera {
 			position: Cesium.Cartesian3.ZERO,
 			id: "CursorBoard",
 			billboard: {
-				image:
-				this.base + "/images/pov_man.png",
+				image: "images/pov_man.png",
 				width: 35,
 				height: 35,
 				verticalOrigin: Cesium.VerticalOrigin.BOTTOM

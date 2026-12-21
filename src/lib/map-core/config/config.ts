@@ -1,8 +1,8 @@
 import { Dispatcher } from "../event/dispatcher";
 import { LayerConfig } from "../layer-config";
 import { LayerConfigGroup } from "../layer-config-group";
-import { convertGeoadminDocument } from "./gm-config";
-import { ConfigSettings } from "$lib/app/config-settings";
+
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export class Config extends Dispatcher {
     public name!: string;
@@ -15,9 +15,37 @@ export class Config extends Dispatcher {
         super();
     }
 
-    public async loadFromUrl(url: string): Promise<any> {        
+    /** `defaults` are optional config values the loaded document is merged over (see `mergeDefaults`). */
+    public async loadFromUrl(url: string, defaults?: unknown): Promise<any> {        
         const document = await this.getDocument(url)
-        this.loadFromDocument(document);
+        this.loadFromDocument(Config.mergeDefaults(defaults, document));
+    }
+
+    /**
+     * Merges a viewer config document over a set of default config values. Objects are merged key by key,
+     * any other value in the document (including arrays such as `tools`, `layers` and `groups`) replaces
+     * the default, and values missing from the document fall back to the default.
+     * The result is a copy, so later mutations of the config never leak back into the defaults.
+     */
+    public static mergeDefaults<T>(defaults: unknown, document: T): T {
+        if (defaults === undefined) return document;
+        return structuredClone(Config.mergeValue(defaults, document)) as T;
+    }
+
+    private static mergeValue(defaults: unknown, overrides: unknown): unknown {
+        if (overrides === undefined) return defaults;
+        if (!Config.isPlainObject(defaults) || !Config.isPlainObject(overrides)) return overrides;
+
+        const result: Record<string, unknown> = { ...defaults };
+        for (const [key, value] of Object.entries(overrides)) {
+            if (UNSAFE_KEYS.has(key)) continue;
+            result[key] = Config.mergeValue(defaults[key], value);
+        }
+        return result;
+    }
+
+    private static isPlainObject(value: unknown): value is Record<string, unknown> {
+        return typeof value === "object" && value !== null && !Array.isArray(value);
     }
 
     public loadFromDocument(document: any): any {
