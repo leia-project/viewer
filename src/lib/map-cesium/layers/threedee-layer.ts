@@ -16,6 +16,8 @@ import { getCameraPositionFromBoundingSphere } from "../utils/layer-utils";
 export interface ThreedeeTheme {
 	title: string;
 	conditions: Array<[string, string]>;
+	// Expressions the conditions can refer to by name, see the defines of a Cesium3DTileStyle
+	defines?: Record<string, string>;
 	legend?: Array<{ color: string; label: string }>;
 }
 
@@ -35,6 +37,14 @@ export class ThreedeeLayer extends PrimitiveLayer {
 	private activeTheme: ThreedeeTheme | undefined;
 	private highlightedConditions = new Set<number>();
 	private pointCloudFilterIds: Array<string> | undefined;
+
+	// Distance analysis: center to measure from, on/off and the three ring distances in meters
+	public selectedCenter: Writable<Cesium.Cartesian3 | undefined> = writable(undefined);
+	public distanceActive: Writable<boolean> = writable(false);
+	public distanceRings: Writable<[number, number, number]> = writable([100, 300, 600]);
+	// True while the analysis tool is open: a click on a building of this layer then chooses the center
+	public pickDistanceCenter: boolean = false;
+	private blendBeforeDistance: { mode: Cesium.Cesium3DTileColorBlendMode; amount: number } | undefined;
 
 	constructor(map: Map, config: LayerConfig) {
 		super(map, config);
@@ -73,6 +83,16 @@ export class ThreedeeLayer extends PrimitiveLayer {
 			this.map.options.use3DMode.subscribe((b) => {
 				if (!this.source) return;
 				this.config.cameraPosition = getCameraPositionFromBoundingSphere(this.source.boundingSphere, b);
+			}),
+			this.distanceRings.subscribe((rings) => {
+				if (!get(this.distanceActive)) return;
+				this.source?.customShader?.setUniform("u_rings", new Cesium.Cartesian3(rings[0], rings[1], rings[2]));
+				this.map.refresh();
+			}),
+			this.selectedCenter.subscribe((c) => {
+				if (!get(this.distanceActive)) return;
+				if (c) this.setDistanceShader(c);
+				else this.toggleDistance(false);
 			})
 		);
 	}
@@ -96,7 +116,7 @@ export class ThreedeeLayer extends PrimitiveLayer {
 			backFaceCulling: true,
 			showOutline: false,
 			cullRequestsWhileMovingMultiplier: 600,
-			maximumScreenSpaceError: 16
+			maximumScreenSpaceError: this.config.settings["maximumScreenSpaceError"] ?? 16
 		});
 
 		this.source = tileset;
@@ -203,7 +223,7 @@ export class ThreedeeLayer extends PrimitiveLayer {
 		} else {
 			conditions.push(["true", `color("white", ${this.alpha})`]);
 		}
-		return new Cesium.Cesium3DTileStyle({ color: { conditions } });
+		return new Cesium.Cesium3DTileStyle({ defines: theme?.defines, color: { conditions } });
 	}
 
 	// Multiplies the alpha of a color expression, keeping any alpha the expression already has
@@ -363,4 +383,75 @@ export class ThreedeeLayer extends PrimitiveLayer {
 
         tileset.customShader = customShader;
     }
+
+	// Colors the tileset by horizontal distance to the center: red, yellow, green and blue beyond the last ring
+	public setDistanceShader(center: Cesium.Cartesian3): void {
+		if (!this.source) return;
+		const up = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center, new Cesium.Cartesian3());
+		const r = get(this.distanceRings);
+
+		this.source.customShader = new Cesium.CustomShader({
+			uniforms: {
+				u_center: { type: Cesium.UniformType.VEC3, value: center },
+				u_up: { type: Cesium.UniformType.VEC3, value: up },
+				u_rings: { type: Cesium.UniformType.VEC3, value: new Cesium.Cartesian3(r[0], r[1], r[2]) }
+			},
+			fragmentShaderText: `
+		void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+			vec3 d = fsInput.attributes.positionWC - u_center;
+			d -= dot(d, u_up) * u_up;
+			float dist = length(d);
+			vec3 c = dist < u_rings.x ? vec3(0.85, 0.12, 0.16)
+			       : dist < u_rings.y ? vec3(0.99, 0.82, 0.23)
+			       : dist < u_rings.z ? vec3(0.14, 0.63, 0.28)
+			       :                    vec3(0.06, 0.20, 0.65);
+			material.diffuse = c;
+		}`
+		});
+
+		// A theme is multiplied with the colours of the shader by default, which makes them dark and hard to read.
+		// While the analysis is on, only its own colours are shown.
+		if (!this.blendBeforeDistance) {
+			this.blendBeforeDistance = { mode: this.source.colorBlendMode, amount: this.source.colorBlendAmount };
+		}
+		this.source.colorBlendMode = Cesium.Cesium3DTileColorBlendMode.MIX;
+		this.source.colorBlendAmount = 0;
+		this.map.refresh();
+	}
+
+	public clearDistanceShader(): void {
+		if (!this.source) return;
+		this.source.customShader = undefined;
+		if (this.blendBeforeDistance) {
+			this.source.colorBlendMode = this.blendBeforeDistance.mode;
+			this.source.colorBlendAmount = this.blendBeforeDistance.amount;
+			this.blendBeforeDistance = undefined;
+		}
+		this.map.refresh();
+	}
+
+	public toggleDistance(on: boolean): void {
+		const center = get(this.selectedCenter);
+		if (on && center) {
+			this.setDistanceShader(center);
+			this.distanceActive.set(true);
+		} else {
+			this.clearDistanceShader();
+			this.distanceActive.set(false);
+		}
+	}
+
+	// Hides the parts of the tileset inside these areas, so placed buildings can replace what stands there
+	public setClipAreas(areas: Array<Array<Cesium.Cartesian3>>): void {
+		if (!this.source) return;
+
+		// Cesium only rebuilds the clip when the number of positions changes, so a moved or replaced area needs a new collection.
+		// The tileset destroys the previous one.
+		this.source.clippingPolygons = new Cesium.ClippingPolygonCollection({
+			polygons: areas
+				.filter((positions) => positions.length >= 3)
+				.map((positions) => new Cesium.ClippingPolygon({ positions: positions }))
+		});
+		this.map.refresh();
+	}
 }

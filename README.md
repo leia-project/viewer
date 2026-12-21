@@ -437,6 +437,7 @@ LayerSettings
 |style|A cesium 3D Tiles style object as defined in [the documentation](https://cesium.com/learn/cesiumjs/ref-doc/Cesium3DTileStyle.html). For pointclouds, this is where you set the `pointSize` attribute. ||Object|
 |themes|List of type theme, themes can be used to style features in 3D Tiles||Array<[Theme](#themes-for-3d-tiles)>|
 |filter|Filter to apply to the 3D Tiles layer.||[3D Tiles Filter](#filtering-3d-tiles)|
+|maximumScreenSpaceError|The maximum screen space error used to drive the level of detail of this layer. With a lower value detailed tiles are loaded from further away, which uses more memory.|16|number|
 |subsurface|Mark the tileset as a subsurface dataset so it follows the subsurface exaggeration slider, see [Subsurface layers](#subsurface-layers)|false|boolean|
 |depthScale|Metadata property names for the click depth scale of a subsurface tileset, see [Column depth scale](#column-depth-scale)|`{ "id": "bro_id", "top": "top_nap", "bottom": "bottom_nap" }`|object|
 
@@ -470,6 +471,7 @@ It is possible to style 3D tiles based on properties of a feature, we call this 
 |-|-|-|
 |title|Display title of the Theme, be sure to make this one unique within the list of themes for a layer|string|
 |conditions|An array defining a series of conditions, see [here](https://github.com/CesiumGS/3d-tiles/tree/main/specification/Styling#conditions) for more info|Array<[string, string]>|
+|defines|**Optional**: Expressions the conditions can refer to by name, for example `{ "height": "${roof} - ${ground}" }` used as `${height} < 6`. See [here](https://github.com/CesiumGS/3d-tiles/tree/main/specification/Styling#defines) for more info|object|
 |legend|The legend that is displayed for the selected theme in the layer manager, user can hover and select entries from the legend to show/hide features|Array<{ color: string, label: string }|
 
 In the next example we have a layer with building features containing a ```label``` property with values ranging from A++++ to G. The following config colors the buildings according to their energy label.
@@ -1284,6 +1286,72 @@ Measuring tool accessible through the toolbar, with this tool the user can add 3
 	"settings": {
 		"alias": "Measure (distance) 📏",
 		"position": 5
+	}
+}
+```
+
+#### placeBuilding
+
+Tool accessible through the toolbar to place a 3D building (GLB model) on the map, for example to see how a new building fits in its surroundings. The user picks a building from the config or uploads a CityJSON file from the [3DBAG](https://3dbag.nl), and clicks on the map to place it. An uploaded building is listed under its file name. Several buildings can be placed. A placed building can be moved (by dragging it or with the X, Y and Z fields), rotated, hidden and removed. Clicking a placed building shows its attributes in the feature info.
+
+With a `layerId` the tool works together with a 3D Tiles layer with buildings: the buildings of that layer underneath a placed building can be hidden, the layer can be switched off to look at the placed building on its own, the placed building gets the colours of the theme of the layer, and the placed building becomes the center of the distance analysis of the `analysis` tool.
+
+|value|description|type|
+|-|-|-|
+|layerId|**Optional**: Id of the `3dtiles` layer with the existing buildings|string|
+|buildings|**Optional**: Buildings the user can choose from, see below. Without it the user can only upload a building|Array<Building>|
+|alias|**Optional**: Different name for the tool showing in the viewer|string|
+|position|**Optional**: Change the default position of the tool in the top left toolbar. Max value must be equal to the number of enabled tools|integer|
+
+Building:
+
+|value|description|type|
+|-|-|-|
+|title|Name of the building in the list|string|
+|url|Url of the GLB model. The model is in local meters (x east, y north, z up), with the middle of the footprint at 0,0 and the ground at 0|string|
+|footprint|**Optional**: Outline of the building as [x, y] points in the same local meters. Used to hide the existing buildings underneath|Array<[number, number]>|
+|attributes|**Optional**: Attributes of the building, shown in the feature info. A theme of the layer colours the placed building when the attribute it uses is in here|object|
+
+```json
+{
+	"id": "placeBuilding",
+	"enabled": true,
+	"settings": {
+		"layerId": "3",
+		"buildings": [
+			{
+				"title": "Molen, Middelburg (1892)",
+				"url": "models/NL.IMBAG.Pand.0687100000027220.glb",
+				"footprint": [[-4.9, -7.4], [-8.2, -6.1], [-9.4, -2.6], [-7.8, 0.4], ...],
+				"attributes": {
+					"oorspronkelijkBouwjaar": 1892,
+					"status": "Pand in gebruik"
+				}
+			}
+		]
+	}
+}
+```
+
+#### analysis
+
+Tool accessible through the toolbar with two analyses for a 3D Tiles layer with buildings:
+
+- Distance analysis: colours the buildings of the layer by their horizontal distance to a center. Red, yellow and green up to three distances the user can change with sliders (default 100, 300 and 600 meters), blue beyond that. The center is the place where the user clicks on a building of the layer (while the tool is open or the distance analysis is on), or the building placed with the `placeBuilding` tool. While the distance analysis is on, the colours of a theme of the layer are not shown.
+- Shadow: switches the shadows of the map on and lets the user choose the hour of the day.
+
+|value|description|type|
+|-|-|-|
+|layerId|Id of the `3dtiles` layer the distance analysis runs on|string|
+|alias|**Optional**: Different name for the tool showing in the viewer|string|
+|position|**Optional**: Change the default position of the tool in the top left toolbar. Max value must be equal to the number of enabled tools|integer|
+
+```json
+{
+	"id": "analysis",
+	"enabled": true,
+	"settings": {
+		"layerId": "3"
 	}
 }
 ```
