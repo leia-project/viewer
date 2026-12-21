@@ -32,6 +32,8 @@ export abstract class MapCore extends Dispatcher {
 	public config: Config;
 	public configured: boolean | undefined = undefined;
 
+	private clickCaptures = 0;
+
 	constructor() {
 		super();
 		
@@ -149,8 +151,25 @@ export abstract class MapCore extends Dispatcher {
 
 	public subscribeToEvents() {
 		this.subscribeMouseMove((m: MouseLocation) => {this.dispatch("mouseMove", m)});
-		this.subscribeMouseLeftClick((m: MouseLocation) => {this.dispatch("mouseLeftClick", m)});
+		this.subscribeMouseLeftClick((m: MouseLocation) => {
+			if (this.clickCaptures === 0) {
+				this.dispatch("mouseLeftClick", m);
+			}
+		});
 		this.subscribeMouseRightClick((m: MouseLocation) => {this.dispatch("mouseRightClick", m)});
+	}
+
+	/** Withholds left clicks from "mouseLeftClick" listeners (e.g. feature info) until the returned function is called. */
+	public captureClicks(): () => void {
+		this.clickCaptures++;
+		let released = false;
+
+		return () => {
+			if (!released) {
+				released = true;
+				this.clickCaptures--;
+			}
+		};
 	}
 
 	/**

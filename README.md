@@ -661,6 +661,7 @@ While a voxel layer is visible, FXAA is switched off regardless of the `fxaa` se
 |subsurface|Whether the dataset is below the surface, so it follows the subsurface exaggeration slider and shows a depth scale. Set to `false` for above-surface voxel data, see [Subsurface layers](#subsurface-layers)|true|boolean|
 |screenSpaceError|Pixels of error before a tile is refined into its children. Higher draws coarser levels and renders faster. No effect on a tileset with a single tile|4 (Cesium default)|number|
 |shading|Per-face shading so the relief of the voxel surface is visible. Setting it (`true` or `false`) shows a shading toggle in the layer control, with this value as its initial state. Omit it to hide the toggle and render without shading||boolean|
+|crossSection|Shows a cross-section section in the layer control, where the user draws a line on the map to cut the voxels to a vertical curtain of whole cells along it, with an adjustable thickness of 1 to 20 cells (2 by default). Click to add points, double-click or Enter to finish; a line holds at most 30 points. Only for tilesets of the `ELLIPSOID` shape: for other shapes the cross-section stays off, with a console warning|false|boolean|
 
 The layer needs a terrain provider: without terrain the globe surface sits on the ellipsoid, which can be tens of meters below the vertical datum, so the voxels appear to float above it.
 
@@ -690,6 +691,33 @@ The legend comes from the tileset's [metadata schema](https://docs.ogc.org/cs/22
 			}
 		}
 	}
+}
+```
+
+The legend lists the classes by `extras.order` (a number) where an enum value has one, followed by the values without one, by class index.
+
+The legend can also be nested, by declaring groups in the enum's `extras`. Groups have no counterpart in the 3D Tiles metadata spec: these `extras` are a convention of this viewer, other 3D Tiles clients ignore them.
+
+|extras on|key|description|
+|-|-|-|
+|enum|groups|The groups, as `{ "id": string, "label": string, "parent"?: string }`. `parent` is the `id` of the group it nests in; a group without one is at the top level. A group without an `id` or `label` is skipped, with a console warning. Groups without any class in them are left out|
+|enum value|parent|`id` of the group the class goes in. Without one, or with an unknown `id`, the class is at the top level|
+|enum value|label|Shorter label shown within its group, instead of the `description`|
+
+A group sits in the legend where its first class does, and hiding a group hides every class in it. Without `extras.groups` the legend is a flat list.
+
+```json
+"lithology": {
+	"valueType": "UINT8",
+	"extras": {
+		"groups": [
+			{ "id": "zand", "label": "Zand" }
+		]
+	},
+	"values": [
+		{ "value": 5, "name": "zf", "description": "fijn zand", "extras": { "color": [255, 255, 160], "parent": "zand", "label": "fijn", "order": 1 } },
+		{ "value": 6, "name": "zm", "description": "middelgrof zand", "extras": { "color": [255, 220, 90], "parent": "zand", "label": "middelgrof", "order": 2 } }
+	]
 }
 ```
 
@@ -1031,6 +1059,7 @@ Tool where the user can change settings of the Cesium viewer. Settings can be us
 |showVerticalExaggerationSlider|Show a slider for `verticalExaggeration` in the layer manager's background controls. Useful when subsurface objects sit on raised ground (e.g. boreholes on a dike crest) and should rise with the terrain|false|boolean|
 |subsurfaceExaggeration|Initial vertical exaggeration of [subsurface layers](#subsurface-layers), away from 0 of `verticalDatum`. The slider only appears when the config contains a subsurface layer|1|number|
 |verticalDatum|Vertical reference of the project as `{ "name": string, "offset": number }`. `name` is shown in depth labels (e.g. `-2.5m NAP`), `offset` is the ellipsoidal height in meters of the datum's 0, i.e. the geoid separation of the project area. Its 0 is also the pivot of the subsurface exaggeration, see [Subsurface layers](#subsurface-layers). A missing or invalid field falls back to the default's value, with a console warning when invalid|`{ "name": "NAP", "offset": 44.335 }`|object|
+|heightLabelStyle|Look of the height labels on depth scales and the voxel slice plane, as `{ "backgroundColor": string \| false, "outlineWidth": number }`. `backgroundColor` is a CSS color drawn as a box behind the white text, use `rgba()` or `#rrggbbaa` for transparency, or `false` for no box. `outlineWidth` is the black text outline in pixels. A missing or invalid field falls back to the default's value, with a console warning when invalid|`{ "backgroundColor": "rgba(0, 0, 0, 0.65)", "outlineWidth": 2 }`|object|
 |enableCollisionDetection|Prevent the camera from moving below the terrain/surface. Set to `true` to prevent going subsurface|false|boolean|
 |terrainProviders|Array of terrain providers `{ title, url, vertexNormals }`, first in list is activated by default, leave out URL to create empty provider (see example below)|-|Terrain Provider|
 
