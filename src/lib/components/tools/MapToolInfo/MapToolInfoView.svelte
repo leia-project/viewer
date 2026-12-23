@@ -53,6 +53,20 @@
 			"BSD-2-Clause"
 		),
 		new Attribution(
+			"OpenLayers",
+			"Used to decode and draw vector tiles (MVT layers).",
+			"OpenLayers Contributors",
+			"https://github.com/openlayers/openlayers",
+			"BSD-2-Clause"
+		),
+		new Attribution(
+			"ol-mapbox-style",
+			"Used to apply Mapbox / MapLibre styles to vector tiles (MVT layers).",
+			"OpenLayers Contributors",
+			"https://github.com/openlayers/ol-mapbox-style",
+			"BSD-2-Clause"
+		),
+		new Attribution(
 			"carbon-components-svelte",
 			"Design System and components used in our application",
 			"carbon-components-svelte Contributors",
@@ -142,13 +156,6 @@
 			"Mike Bostock",
 			"https://github.com/d3/d3-delaunay",
 			"ISC"
-		),
-		new Attribution(
-			"tile-kiln",
-			"Used for vector tile generation utilities.",
-			"devTristan",
-			"https://github.com/devTristan/tile-kiln",
-			"MIT"
 		),
 		new Attribution(
 			"gdal3.js",
