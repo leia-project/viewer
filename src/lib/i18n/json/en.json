@@ -296,6 +296,29 @@
             "showOnlyTitle": "Show only these",
             "showAll": "Show everything again"
         },
+        "flyCamera": {
+            "keys": {
+                "click": "Click",
+                "space": "Space",
+                "wheel": "Mouse wheel"
+            },
+            "guide": {
+                "pick": "Choose where to stand on the map",
+                "cancel": "Cancel",
+                "walk": "Walk, look around with the mouse",
+                "run": "Run",
+                "jump": "Jump",
+                "fly": "Fly in the direction you look",
+                "upDown": "Up / down",
+                "faster": "Faster",
+                "speed": "Speed: {speed}×",
+                "switchToWalk": "Switch to walking",
+                "switchToFly": "Switch to flying",
+                "return": "Go back the way you came",
+                "toggleGuide": "Show or hide this guide",
+                "exit": "Exit"
+            }
+        },
         "bookmarks": {
             "label": "Bookmarks",
             "title": "Title",

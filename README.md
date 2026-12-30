@@ -1735,11 +1735,37 @@ Header tool to enable a link to the GitHub project page.
 
 #### flycamera
 
-Tool for navigation. With this tool the user is able to have free roam around the map by selecting either an aerial POV or ground POV.
+Adds two buttons to the map controls to move through the map in first person, as in a game: the mouse looks around, the keys move. Only in 3D mode and in browsers that can lock the mouse pointer, so not on touch devices.
+
+- Fly: go where you look, through everything but the ground. The higher above the ground, the faster.
+- Walk: click on the ground or a roof to stand there. You follow the terrain, stairs and bridges and bump into the buildings of 3D Tiles layers and placed buildings.
+
+|key|fly|walk|
+|-|-|-|
+|W A S D or arrow keys|move|walk|
+|Q / E|up / down|Q jumps|
+|Space|up|jump|
+|Shift|faster|run|
+|Mouse wheel|set the speed||
+|F|start walking here|start flying here|
+|R||go back the way you came|
+|H|show or hide the key guide|show or hide the key guide|
+|Escape|stop|stop|
+
+|setting|description|type|default|
+|-|-|-|-|
+|solidBuildings|Whether buildings stop a walker. When `false` you only follow the terrain.|boolean|true|
+|walkSpeed|Walking speed in m/s, from 1 to 7. Running is 2.5 times as fast.|number|4|
+|mouseSensitivity|How fast the view turns, `2` is twice as fast|number|1|
 
 ```json
 {
 	"id": "flyCamera",
-	"enabled": true
+	"enabled": true,
+	"settings": {
+		"solidBuildings": true,
+		"walkSpeed": 4,
+		"mouseSensitivity": 1
+	}
 }
 ```
