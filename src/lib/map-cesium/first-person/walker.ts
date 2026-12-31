@@ -25,8 +25,6 @@ const PHYSICS_STEP = 1 / 120; // s, short enough to never pass through a wall
 const FITS = 0.01; // m in a wall that is still fine
 const ROUNDING = 1e-6; // m, moving along below a low ceiling is not going deeper into it
 
-const TRAIL_STEP = 2; // m between the spots to return to
-const TRAIL_LENGTH = 50;
 const BOTTOMLESS = 100; // m below the last spot, there is no floor here
 
 export interface WalkInput {
@@ -45,8 +43,8 @@ export class Walker {
 	private readonly velocity = new Cesium.Cartesian3();
 	private onFloor = true;
 	private depthInWall = 0;
-	/** Where the user walked, the last one is the most recent */
-	private trail: Array<Cesium.Cartesian3> = [];
+	/** Where the eyes last were with a floor below */
+	private readonly lastSpot = new Cesium.Cartesian3();
 
 	private readonly walkSpeed: number;
 
@@ -59,7 +57,7 @@ export class Walker {
 
 	/** Begins a new walk at a position, on the floor or in the air. */
 	public start(eyes: Cesium.Cartesian3, onFloor: boolean): void {
-		this.trail = [Cesium.Cartesian3.clone(eyes)];
+		Cesium.Cartesian3.clone(eyes, this.lastSpot);
 		this.standStill();
 		this.onFloor = onFloor;
 	}
@@ -73,18 +71,12 @@ export class Walker {
 		for (let i = 0; i < steps; i++) this.step(feet, input, dt / steps);
 
 		this.toEyes(feet, eyes);
-		if (this.isLost(feet)) this.goBack(eyes);
-		else this.rememberSpot(eyes);
-	}
-
-	/** A way out of any place the user got into: back along the way they came, a bit further each time. */
-	public goBack(eyes: Cesium.Cartesian3): void {
-		const isHere = (spot: Cesium.Cartesian3) =>
-			Cesium.Cartesian3.distance(spot, eyes) < TRAIL_STEP / 2;
-		while (this.trail.length > 1 && isHere(this.trail[this.trail.length - 1])) this.trail.pop();
-
-		Cesium.Cartesian3.clone(this.trail[this.trail.length - 1], eyes);
-		this.standStill();
+		if (this.onFloor) {
+			Cesium.Cartesian3.clone(eyes, this.lastSpot);
+		} else if (this.isLost(feet)) {
+			Cesium.Cartesian3.clone(this.lastSpot, eyes);
+			this.standStill();
+		}
 	}
 
 	/**
@@ -181,17 +173,8 @@ export class Walker {
 
 	/** Fell into a hole in the terrain, far below where the walk was */
 	private isLost(feet: Cesium.Cartesian3): boolean {
-		const lastFeet = this.toFeet(this.trail[this.trail.length - 1]);
+		const lastFeet = this.toFeet(this.lastSpot);
 		return feet.z < lastFeet.z - BOTTOMLESS && this.world.getFloor(feet, 0) === -Infinity;
-	}
-
-	private rememberSpot(eyes: Cesium.Cartesian3): void {
-		if (!this.onFloor || this.depthInWall > FITS) return;
-		const last = this.trail[this.trail.length - 1];
-		if (Cesium.Cartesian3.distance(last, eyes) < TRAIL_STEP) return;
-
-		this.trail.push(Cesium.Cartesian3.clone(eyes));
-		if (this.trail.length > TRAIL_LENGTH) this.trail.shift();
 	}
 
 	private standStill(): void {

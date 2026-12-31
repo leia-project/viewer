@@ -314,7 +314,6 @@
                 "speed": "Vitesse : {speed}×",
                 "switchToWalk": "Passer à la marche",
                 "switchToFly": "Passer au vol",
-                "return": "Revenir sur vos pas",
                 "toggleGuide": "Afficher ou masquer cette aide",
                 "exit": "Quitter"
             }

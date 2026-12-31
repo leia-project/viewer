@@ -321,7 +321,6 @@
                 "speed": "Snelheid: {speed}×",
                 "switchToWalk": "Overschakelen naar lopen",
                 "switchToFly": "Overschakelen naar vliegen",
-                "return": "Teruggaan zoals je kwam",
                 "toggleGuide": "Deze uitleg tonen of verbergen",
                 "exit": "Stoppen"
             }

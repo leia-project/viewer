@@ -17,7 +17,6 @@
 			["Shift", "run"],
 			["space", "jump"],
 			["F", "switchToFly"],
-			["R", "return"],
 			["H", "toggleGuide"],
 			["Esc", "exit"]
 		],

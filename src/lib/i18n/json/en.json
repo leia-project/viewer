@@ -314,7 +314,6 @@
                 "speed": "Speed: {speed}×",
                 "switchToWalk": "Switch to walking",
                 "switchToFly": "Switch to flying",
-                "return": "Go back the way you came",
                 "toggleGuide": "Show or hide this guide",
                 "exit": "Exit"
             }

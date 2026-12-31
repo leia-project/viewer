@@ -41,8 +41,7 @@ const KEYS = {
 	up: ["KeyQ", "Space"], // jumps while walking
 	down: ["KeyE"],
 	fast: ["ShiftLeft", "ShiftRight"],
-	switch: ["KeyF"],
-	return: ["KeyR"]
+	switch: ["KeyF"]
 };
 type Action = keyof typeof KEYS;
 const USED_KEYS = new Set(Object.values(KEYS).flat());
@@ -262,7 +261,8 @@ export default class FirstPersonCamera {
 			} else if (!event.ctrlKey && !event.metaKey) {
 				// Shortcuts such as Cmd+S don't always raise a keyup
 				this.pressed.add(event.code);
-				if (!event.repeat && !this.isGliding) this.onKeyPress(event.code);
+				const isPress = !event.repeat && !this.isGliding;
+				if (isPress && KEYS.switch.includes(event.code)) this.switchMovement();
 			}
 		};
 		window.addEventListener("keydown", onKey, { signal });
@@ -272,11 +272,6 @@ export default class FirstPersonCamera {
 			signal,
 			passive: false
 		});
-	}
-
-	private onKeyPress(code: string): void {
-		if (KEYS.switch.includes(code)) this.switchMovement();
-		if (KEYS.return.includes(code) && this.movement === "walk") this.walker.goBack(this.position);
 	}
 
 	private look({ movementX, movementY }: MouseEvent): void {

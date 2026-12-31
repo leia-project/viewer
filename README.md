@@ -1748,7 +1748,6 @@ Adds two buttons to the map controls to move through the map in first person, as
 |Shift|faster|run|
 |Mouse wheel|set the speed||
 |F|start walking here|start flying here|
-|R||go back the way you came|
 |H|show or hide the key guide|show or hide the key guide|
 |Escape|stop|stop|
 
