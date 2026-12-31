@@ -67,6 +67,8 @@
                 "rotatePitchOption2": "2) Maintenez la touche <help-key>ctrl</help-key> de votre clavier et le bouton gauche de votre souris enfoncés et déplacez la souris.",
                 "headingButtons": "Boutons de carte",
                 "buttonsDescription": "En bas à droite, vous trouverez quelques boutons de carte.",
+                "buttonsFlyMode": "Activer le mode vol",
+                "buttonsWalkMode": "Activer le mode marche",
                 "buttonsHome": "Réinitialiser la vue à la position de départ",
                 "buttonsCompass": "Réinitialiser le cap vers le nord",
                 "buttonsZoomIn": "Zoom avant",
@@ -293,6 +295,28 @@
             "showOnly": "seulement",
             "showOnlyTitle": "Afficher uniquement ceux-ci",
             "showAll": "Tout réafficher"
+        },
+        "flyCamera": {
+            "keys": {
+                "click": "Clic",
+                "space": "Espace",
+                "wheel": "Molette"
+            },
+            "guide": {
+                "pick": "Choisissez votre position sur la carte",
+                "cancel": "Annuler",
+                "walk": "Marcher, la souris oriente le regard",
+                "run": "Courir",
+                "jump": "Sauter",
+                "fly": "Voler dans la direction du regard",
+                "upDown": "Monter / descendre",
+                "faster": "Plus vite",
+                "speed": "Vitesse : {speed}×",
+                "switchToWalk": "Passer à la marche",
+                "switchToFly": "Passer au vol",
+                "toggleGuide": "Afficher ou masquer cette aide",
+                "exit": "Quitter"
+            }
         },
         "bookmarks": {
             "label": "Signets",

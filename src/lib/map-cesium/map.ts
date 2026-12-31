@@ -1,5 +1,5 @@
 import * as Cesium from "cesium";
-import FlyCamera from "./fly-camera";
+import FirstPersonCamera from "./first-person/first-person-camera";
 
 import { FeatureInfoHandler } from "./feature-info-handler";
 import { get } from "svelte/store";
@@ -27,7 +27,7 @@ export class Map extends MapCore {
 	public clipHandler: ClipHandler;
 	public featureInfoHandler!: FeatureInfoHandler;
 
-	public flyCamera: FlyCamera | undefined; // Do not remove
+	public readonly firstPersonCamera: FirstPersonCamera = new FirstPersonCamera(this);
 	private layerFactory: CesiumLayerFactory;
 
 	constructor(reload: boolean = false) {
@@ -351,12 +351,6 @@ export class Map extends MapCore {
 		};
 
 		return config;
-	}
-
-	public addFlyCamera(): void {
-		if (this.flyCamera == null) {
-			this.flyCamera = new FlyCamera(this.viewer);
-		}
 	}
 
 	public refresh(): void {

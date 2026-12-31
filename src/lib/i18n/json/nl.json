@@ -303,6 +303,28 @@
             "showOnlyTitle": "Alleen deze tonen",
             "showAll": "Alles weer tonen"
         },
+        "flyCamera": {
+            "keys": {
+                "click": "Klik",
+                "space": "Spatie",
+                "wheel": "Muiswiel"
+            },
+            "guide": {
+                "pick": "Kies op de kaart waar je wilt staan",
+                "cancel": "Annuleren",
+                "walk": "Lopen, met de muis kijk je rond",
+                "run": "Rennen",
+                "jump": "Springen",
+                "fly": "Vliegen in de kijkrichting",
+                "upDown": "Omhoog / omlaag",
+                "faster": "Sneller",
+                "speed": "Snelheid: {speed}×",
+                "switchToWalk": "Overschakelen naar lopen",
+                "switchToFly": "Overschakelen naar vliegen",
+                "toggleGuide": "Deze uitleg tonen of verbergen",
+                "exit": "Stoppen"
+            }
+        },
         "bookmarks": {
             "label": "Bladwijzers",
             "title": "Titel",
